@@ -1,0 +1,4102 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>png纹样粒子工坊 · 知意TRW</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;600&family=Noto+Serif+SC:wght@500;600&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg: #060504;
+    --panel-bg: rgba(16, 13, 9, 0.92);
+    --card-bg: rgba(25, 20, 14, 0.84);
+    --card-border: rgba(228, 184, 101, 0.16);
+    --gold: #e4b865;
+    --gold-dim: #b9934c;
+    --gold-soft: rgba(228, 184, 101, 0.14);
+    --text: #f3ecdf;
+    --muted: #b3a48c;
+    --danger: #e06c65;
+    --radius: 10px;
+    --panel-w: 356px;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Noto Sans SC', -apple-system, BlinkMacSystemFont, sans-serif;
+    font-size: 13px;
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+  }
+
+  #stage-wrap {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    background: var(--bg);
+  }
+
+  #webgl-canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+    cursor: grab;
+  }
+  #webgl-canvas:active {
+    cursor: grabbing;
+  }
+
+  #drop-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    background: rgba(8, 6, 4, 0.82);
+    backdrop-filter: blur(8px);
+    pointer-events: none;
+  }
+  #drop-overlay.active {
+    display: flex;
+  }
+  .drop-box {
+    border: 1.5px dashed var(--gold);
+    border-radius: 18px;
+    padding: 40px 56px;
+    text-align: center;
+    background: rgba(24, 19, 13, 0.88);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+  }
+  .drop-box h2 {
+    font-family: 'Noto Serif SC', serif;
+    font-size: 22px;
+    color: var(--gold);
+    margin-bottom: 8px;
+    letter-spacing: 2px;
+  }
+  .drop-box p {
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  #hud-top {
+    position: fixed;
+    top: 16px;
+    left: 18px;
+    z-index: 20;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    pointer-events: none;
+  }
+  .brand-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    pointer-events: auto;
+  }
+  .brand-title {
+    font-family: 'Noto Serif SC', serif;
+    font-size: 18px;
+    font-weight: 600;
+    letter-spacing: 2px;
+    color: var(--gold);
+    text-shadow: 0 2px 12px rgba(0, 0, 0, 0.75);
+  }
+  .hud-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(16, 13, 9, 0.78);
+    border: 1px solid var(--card-border);
+    color: var(--muted);
+    font-size: 11.5px;
+    backdrop-filter: blur(8px);
+    width: fit-content;
+  }
+  .hud-pill b {
+    color: var(--text);
+    font-weight: 500;
+  }
+  .brand-signature {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    margin-left: 8px;
+    border-radius: 999px;
+    border: 1px solid rgba(228, 184, 101, 0.36);
+    background: rgba(228, 184, 101, 0.1);
+    color: rgba(242, 214, 152, 0.92);
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 1px;
+    vertical-align: middle;
+  }
+  .hud-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--gold);
+    box-shadow: 0 0 8px var(--gold);
+  }
+
+  /* =========================================================
+     左侧隔空手势交互区（移植自 BWG.html）
+     ========================================================= */
+  #gesture-left-dock {
+    position: fixed;
+    left: 18px;
+    top: 122px;
+    width: 248px;
+    max-height: calc(100vh - 140px);
+    overflow-y: auto;
+    z-index: 22;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(228, 184, 101, 0.28) transparent;
+    opacity: 1;
+    pointer-events: auto;
+    visibility: visible;
+    transition: opacity 0.22s ease, visibility 0.22s ease;
+  }
+
+  /* Clean-Play Mode: 100% pure canvas with zero UI clutter & hidden cursor */
+  body.clean-play,
+  body.clean-play * {
+    cursor: none !important;
+  }
+  body.clean-play #hud-top,
+  body.clean-play #control-panel,
+  body.clean-play #panel-toggle-btn,
+  body.clean-play #gesture-left-dock,
+  body.clean-play #playback-dock {
+    opacity: 0 !important;
+    pointer-events: none !important;
+    visibility: hidden !important;
+  }
+  #clean-play-exit {
+    position: fixed;
+    right: 18px;
+    bottom: 18px;
+    z-index: 60;
+    appearance: none;
+    border: 1px solid rgba(228, 184, 101, 0.35);
+    background: rgba(12, 10, 8, 0.65);
+    color: rgba(242, 224, 184, 0.88);
+    border-radius: 999px;
+    padding: 6px 14px;
+    font-size: 11.5px;
+    font-family: inherit;
+    backdrop-filter: blur(10px);
+    cursor: pointer;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.35s ease, background 0.18s ease, border-color 0.18s ease;
+  }
+  body.clean-play #clean-play-exit.peek {
+    opacity: 0.85;
+    pointer-events: auto;
+  }
+  body.clean-play #clean-play-exit:hover {
+    opacity: 1;
+    background: rgba(228, 184, 101, 0.24);
+    border-color: var(--gold);
+  }
+  #gesture-left-dock::-webkit-scrollbar {
+    width: 4px;
+  }
+  #gesture-left-dock::-webkit-scrollbar-thumb {
+    background: rgba(228, 184, 101, 0.28);
+    border-radius: 99px;
+  }
+
+  .gesture-panel {
+    padding: 0 12px;
+    background: rgba(12, 10, 8, 0.72);
+    border: 1px solid rgba(228, 184, 101, 0.28);
+    border-radius: 8px;
+    backdrop-filter: blur(12px);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+  }
+  .gesture-panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 2px 8px;
+    border-bottom: 1px solid rgba(228, 184, 101, 0.22);
+  }
+  .gesture-panel-head h3 {
+    font-family: 'Noto Serif SC', serif;
+    font-size: 14px;
+    font-weight: 500;
+    letter-spacing: 1px;
+    color: #eeddb2;
+  }
+  .gesture-collapse-btn {
+    appearance: none;
+    border: 1px solid rgba(228, 184, 101, 0.25);
+    background: rgba(228, 184, 101, 0.08);
+    color: var(--gold);
+    border-radius: 5px;
+    padding: 2px 7px;
+    font-size: 11px;
+    font-family: inherit;
+    cursor: pointer;
+    transition: all 0.16s ease;
+  }
+  .gesture-collapse-btn:hover {
+    background: rgba(228, 184, 101, 0.2);
+    border-color: var(--gold);
+  }
+  .gesture-list {
+    display: flex;
+    flex-direction: column;
+  }
+  .gesture-panel.collapsed .gesture-list {
+    display: none;
+  }
+  .gesture-panel.collapsed .gesture-panel-head {
+    border-bottom: 0;
+  }
+
+  .gesture-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 34px;
+    padding: 6px 8px;
+    margin: 0 -6px;
+    border-radius: 6px;
+    border-bottom: 1px solid rgba(228, 184, 101, 0.14);
+    transition: background 0.16s ease, box-shadow 0.16s ease;
+  }
+  .gesture-item:last-child {
+    border-bottom: 0;
+  }
+  .gesture-item.active {
+    background: rgba(228, 184, 101, 0.2);
+    box-shadow: inset 0 0 0 1px rgba(242, 206, 128, 0.55);
+  }
+  .gesture-item.active .gesture-action {
+    color: #fff3d4;
+    font-weight: 600;
+  }
+  .gesture-item.active .gesture-result {
+    color: #f6dc9b;
+  }
+  .finger-cursor-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 10.5px;
+    color: #cfc3aa;
+    padding: 7px 2px 8px;
+    border-top: 1px solid rgba(228, 184, 101, 0.14);
+  }
+  .gesture-panel.collapsed .finger-cursor-row {
+    display: none;
+  }
+  .finger-cursor-row input[type="checkbox"] {
+    accent-color: #e4b865;
+    width: 14px;
+    height: 14px;
+    cursor: pointer;
+  }
+  .gesture-desc {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    line-height: 1.4;
+  }
+  .gesture-action {
+    color: #f2e3c3;
+    white-space: nowrap;
+  }
+  .gesture-result {
+    color: #c9bea6;
+    text-align: right;
+  }
+
+  .motion-cockpit {
+    background: rgba(12, 10, 8, 0.8);
+    border: 1px solid rgba(228, 184, 101, 0.3);
+    padding: 11px 12px;
+    border-radius: 8px;
+    backdrop-filter: blur(12px);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+  }
+  .camera-canvas-box {
+    width: 100%;
+    height: 116px;
+    background: rgba(0, 0, 0, 0.72);
+    border: 1px solid rgba(228, 184, 101, 0.22);
+    border-radius: 5px;
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  #webcam-video {
+    display: none;
+  }
+  #hand-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    transform: scaleX(-1);
+    display: none;
+  }
+  .cockpit-footer {
+    margin-top: 9px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+  }
+  .cam-btn {
+    appearance: none;
+    background: rgba(228, 184, 101, 0.16);
+    border: 1px solid rgba(228, 184, 101, 0.45);
+    color: #f5e2b8;
+    font-size: 11px;
+    font-family: inherit;
+    padding: 4px 9px;
+    cursor: pointer;
+    border-radius: 5px;
+    white-space: nowrap;
+    transition: all 0.2s ease;
+  }
+  .cam-btn:hover:not(:disabled) {
+    background: rgba(228, 184, 101, 0.3);
+    border-color: var(--gold);
+  }
+  .cam-btn:disabled {
+    opacity: 0.55;
+    cursor: wait;
+  }
+
+  #playback-dock {
+    position: fixed;
+    left: 50%;
+    bottom: 18px;
+    transform: translateX(-50%);
+    z-index: 25;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+  .dock-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 10px;
+    border-radius: 999px;
+    background: rgba(16, 13, 9, 0.88);
+    border: 1px solid var(--card-border);
+    backdrop-filter: blur(12px);
+    box-shadow: 0 10px 32px rgba(0, 0, 0, 0.55);
+    flex-wrap: nowrap;
+  }
+  .dock-btn {
+    appearance: none;
+    border: 1px solid rgba(228, 184, 101, 0.18);
+    background: rgba(255, 255, 255, 0.03);
+    color: var(--text);
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-family: inherit;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.16s ease;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .dock-btn:hover {
+    border-color: rgba(228, 184, 101, 0.55);
+    color: var(--gold);
+    background: rgba(228, 184, 101, 0.1);
+  }
+  .dock-btn.active {
+    background: rgba(228, 184, 101, 0.22);
+    border-color: var(--gold);
+    color: var(--gold);
+  }
+  .dock-btn.primary {
+    background: linear-gradient(135deg, #d7a952, #b48232);
+    color: #151008;
+    border-color: transparent;
+    font-weight: 600;
+  }
+  .dock-btn.primary:hover {
+    filter: brightness(1.08);
+    color: #151008;
+  }
+  .phase-track {
+    width: 390px;
+    max-width: 86vw;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 13px;
+    border-radius: 999px;
+    background: rgba(16, 13, 9, 0.84);
+    border: 1px solid rgba(228, 184, 101, 0.22);
+    backdrop-filter: blur(10px);
+    box-shadow: 0 6px 22px rgba(0, 0, 0, 0.45);
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+  #phase-label {
+    min-width: 52px;
+    color: var(--gold);
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  #phase-pct {
+    min-width: 34px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    color: var(--text);
+  }
+  input[type="range"].phase-scrubber {
+    -webkit-appearance: none;
+    appearance: none;
+    flex: 1;
+    height: 6px;
+    border-radius: 99px;
+    background: linear-gradient(
+      90deg,
+      #b88a3b 0%,
+      #f0cb7e var(--pct, 0%),
+      rgba(255, 255, 255, 0.14) var(--pct, 0%),
+      rgba(255, 255, 255, 0.14) 100%
+    );
+    cursor: pointer;
+    outline: none;
+    transition: height 0.14s ease;
+  }
+  input[type="range"].phase-scrubber:hover {
+    height: 7px;
+  }
+  input[type="range"].phase-scrubber::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: #f5d48b;
+    border: 2px solid #16110a;
+    box-shadow: 0 0 10px rgba(228, 184, 101, 0.75);
+    cursor: grab;
+    transition: transform 0.12s ease;
+  }
+  input[type="range"].phase-scrubber::-webkit-slider-thumb:hover,
+  input[type="range"].phase-scrubber:active::-webkit-slider-thumb {
+    transform: scale(1.18);
+    cursor: grabbing;
+  }
+  input[type="range"].phase-scrubber::-moz-range-thumb {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: #f5d48b;
+    border: 2px solid #16110a;
+    box-shadow: 0 0 10px rgba(228, 184, 101, 0.75);
+    cursor: grab;
+  }
+
+  #panel-toggle-btn {
+    position: fixed;
+    top: 16px;
+    right: 16px;
+    z-index: 35;
+    padding: 7px 12px;
+    border-radius: 999px;
+    background: rgba(16, 13, 9, 0.88);
+    border: 1px solid var(--card-border);
+    color: var(--gold);
+    font-family: inherit;
+    font-size: 12px;
+    cursor: pointer;
+    backdrop-filter: blur(10px);
+    transition: all 0.2s ease;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  #panel-toggle-btn:hover {
+    border-color: var(--gold);
+    background: rgba(228, 184, 101, 0.16);
+  }
+  body.panel-open #panel-toggle-btn {
+    right: calc(var(--panel-w) + 14px);
+  }
+
+  #control-panel {
+    position: fixed;
+    top: 0;
+    right: 0;
+    width: var(--panel-w);
+    height: 100%;
+    z-index: 30;
+    background: var(--panel-bg);
+    border-left: 1px solid var(--card-border);
+    backdrop-filter: blur(16px);
+    display: flex;
+    flex-direction: column;
+    transform: translateX(100%);
+    transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+    box-shadow: -12px 0 40px rgba(0, 0, 0, 0.6);
+  }
+  body.panel-open #control-panel {
+    transform: translateX(0);
+  }
+
+  .panel-header {
+    padding: 14px 16px 10px;
+    border-bottom: 1px solid var(--card-border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .panel-header h1 {
+    font-family: 'Noto Serif SC', serif;
+    font-size: 15px;
+    color: var(--gold);
+    letter-spacing: 1px;
+    font-weight: 600;
+  }
+  .panel-sub {
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  .tab-bar {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 4px;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--card-border);
+    background: rgba(10, 8, 6, 0.55);
+  }
+  .tab-btn {
+    appearance: none;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--muted);
+    padding: 7px 6px;
+    border-radius: 7px;
+    font-size: 12px;
+    font-family: inherit;
+    cursor: pointer;
+    transition: all 0.16s ease;
+  }
+  .tab-btn:hover {
+    color: var(--text);
+    background: rgba(255, 255, 255, 0.04);
+  }
+  .tab-btn.active {
+    color: var(--gold);
+    background: var(--gold-soft);
+    border-color: rgba(228, 184, 101, 0.32);
+    font-weight: 500;
+  }
+
+  .panel-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 12px 12px 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .panel-body::-webkit-scrollbar {
+    width: 5px;
+  }
+  .panel-body::-webkit-scrollbar-thumb {
+    background: rgba(228, 184, 101, 0.25);
+    border-radius: 99px;
+  }
+
+  .tab-pane {
+    display: none;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .tab-pane.active {
+    display: flex;
+  }
+
+  .section-card {
+    background: var(--card-bg);
+    border: 1px solid var(--card-border);
+    border-radius: var(--radius);
+    padding: 11px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+  .section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .section-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--text);
+  }
+  .layer-tag {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-size: 10.5px;
+    font-weight: 600;
+    background: rgba(228, 184, 101, 0.18);
+    color: var(--gold);
+    border: 1px solid rgba(228, 184, 101, 0.3);
+  }
+
+  .upload-zone {
+    border: 1.5px dashed rgba(228, 184, 101, 0.4);
+    border-radius: 9px;
+    padding: 14px 10px;
+    text-align: center;
+    background: rgba(228, 184, 101, 0.04);
+    cursor: pointer;
+    transition: all 0.18s ease;
+  }
+  .upload-zone:hover {
+    border-color: var(--gold);
+    background: rgba(228, 184, 101, 0.1);
+  }
+  .upload-zone strong {
+    display: block;
+    color: var(--gold);
+    font-size: 12.5px;
+    margin-bottom: 3px;
+  }
+  .upload-zone span {
+    color: var(--muted);
+    font-size: 11px;
+  }
+
+  .thumb-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 7px;
+  }
+  .thumb-item {
+    position: relative;
+    border-radius: 7px;
+    overflow: hidden;
+    border: 1.5px solid rgba(255, 255, 255, 0.1);
+    background: repeating-conic-gradient(#1a1714 0% 25%, #110f0c 0% 50%) 50% / 10px 10px;
+    aspect-ratio: 1;
+    cursor: pointer;
+    transition: all 0.16s ease;
+  }
+  .thumb-item:hover {
+    border-color: rgba(228, 184, 101, 0.6);
+  }
+  .thumb-item.active {
+    border-color: var(--gold);
+    box-shadow: 0 0 0 2px rgba(228, 184, 101, 0.28);
+  }
+  .thumb-item img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    padding: 4px;
+    display: block;
+  }
+  .thumb-name {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(10, 8, 5, 0.8);
+    color: var(--text);
+    font-size: 10px;
+    padding: 2px 4px;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .thumb-badge {
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    padding: 1px 4px;
+    border-radius: 4px;
+    background: rgba(228, 184, 101, 0.24);
+    border: 1px solid rgba(228, 184, 101, 0.55);
+    color: #f6dc9b;
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 0.4px;
+    pointer-events: none;
+  }
+  .thumb-del {
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    border: none;
+    background: rgba(15, 10, 8, 0.84);
+    color: #e6b7b4;
+    font-size: 11px;
+    line-height: 18px;
+    text-align: center;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+  .thumb-item:hover .thumb-del {
+    opacity: 1;
+  }
+  .thumb-del:hover {
+    background: var(--danger);
+    color: #fff;
+  }
+
+  .btn-row {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .mini-btn {
+    flex: 1;
+    appearance: none;
+    border: 1px solid rgba(228, 184, 101, 0.24);
+    background: rgba(255, 255, 255, 0.03);
+    color: var(--text);
+    padding: 6px 8px;
+    border-radius: 7px;
+    font-size: 11.5px;
+    font-family: inherit;
+    cursor: pointer;
+    transition: all 0.15s;
+    text-align: center;
+  }
+  .mini-btn:hover {
+    border-color: var(--gold);
+    color: var(--gold);
+    background: rgba(228, 184, 101, 0.1);
+  }
+  .mini-btn.danger:hover {
+    border-color: var(--danger);
+    color: #ff9c96;
+    background: rgba(224, 108, 101, 0.12);
+  }
+
+  .chip-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 6px;
+  }
+  .chip-btn {
+    appearance: none;
+    border: 1px solid rgba(228, 184, 101, 0.2);
+    background: rgba(255, 255, 255, 0.03);
+    color: var(--muted);
+    padding: 7px 8px;
+    border-radius: 7px;
+    font-size: 11.5px;
+    font-family: inherit;
+    cursor: pointer;
+    text-align: left;
+    transition: all 0.15s;
+  }
+  .chip-btn strong {
+    display: block;
+    color: var(--text);
+    font-weight: 500;
+    margin-bottom: 1px;
+  }
+  .chip-btn:hover {
+    border-color: rgba(228, 184, 101, 0.5);
+  }
+  .chip-btn.active {
+    background: rgba(228, 184, 101, 0.18);
+    border-color: var(--gold);
+  }
+  .chip-btn.active strong {
+    color: var(--gold);
+  }
+
+  .sub-label {
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 2px;
+  }
+
+  .ctrl-row {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 10px;
+  }
+  .ctrl-row:last-child {
+    margin-bottom: 0;
+  }
+  .ctrl-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .ctrl-label {
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+  .ctrl-right {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .num-input {
+    width: 62px;
+    background: rgba(8, 6, 4, 0.78);
+    border: 1px solid rgba(228, 184, 101, 0.22);
+    border-radius: 5px;
+    color: var(--text);
+    font-size: 11.5px;
+    font-family: inherit;
+    padding: 2px 5px;
+    text-align: right;
+    outline: none;
+  }
+  .num-input:focus {
+    border-color: var(--gold);
+  }
+  .reset-mini {
+    appearance: none;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.03);
+    color: var(--muted);
+    width: 22px;
+    height: 22px;
+    border-radius: 5px;
+    font-size: 11px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.14s;
+  }
+  .reset-mini:hover {
+    color: var(--gold);
+    border-color: var(--gold);
+    background: rgba(228, 184, 101, 0.12);
+  }
+
+  input[type="range"]:not(.phase-scrubber) {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 4px;
+    margin: 5px 0 3px;
+    border-radius: 99px;
+    background: rgba(228, 184, 101, 0.2);
+    outline: none;
+  }
+  input[type="range"]:not(.phase-scrubber)::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 13px;
+    height: 13px;
+    border-radius: 50%;
+    background: var(--gold);
+    border: 2px solid #16110a;
+    cursor: pointer;
+    box-shadow: 0 0 8px rgba(228, 184, 101, 0.5);
+  }
+  input[type="range"]:not(.phase-scrubber)::-moz-range-thumb {
+    width: 13px;
+    height: 13px;
+    border-radius: 50%;
+    background: var(--gold);
+    border: 2px solid #16110a;
+    cursor: pointer;
+  }
+
+  .switch-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--text);
+  }
+  .switch {
+    position: relative;
+    width: 36px;
+    height: 20px;
+    flex-shrink: 0;
+  }
+  .switch input {
+    opacity: 0;
+    width: 0;
+    height: 0;
+  }
+  .switch-slider {
+    position: absolute;
+    inset: 0;
+    border-radius: 99px;
+    background: rgba(255, 255, 255, 0.14);
+    cursor: pointer;
+    transition: 0.18s;
+  }
+  .switch-slider::before {
+    content: "";
+    position: absolute;
+    width: 14px;
+    height: 14px;
+    left: 3px;
+    top: 3px;
+    border-radius: 50%;
+    background: #d9cfc0;
+    transition: 0.18s;
+  }
+  .switch input:checked + .switch-slider {
+    background: rgba(228, 184, 101, 0.45);
+  }
+  .switch input:checked + .switch-slider::before {
+    transform: translateX(16px);
+    background: var(--gold);
+  }
+
+  .color-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .color-right {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  input[type="color"] {
+    width: 28px;
+    height: 22px;
+    border: 1px solid rgba(228, 184, 101, 0.35);
+    border-radius: 5px;
+    background: transparent;
+    cursor: pointer;
+    padding: 0;
+  }
+  .color-hex {
+    font-size: 11px;
+    color: var(--muted);
+    font-family: monospace;
+    width: 58px;
+  }
+
+  .persist-hint {
+    font-size: 11px;
+    color: var(--muted);
+    line-height: 1.5;
+  }
+
+  #toast {
+    position: fixed;
+    top: 18px;
+    left: 50%;
+    transform: translate(-50%, -18px);
+    z-index: 80;
+    padding: 8px 16px;
+    border-radius: 999px;
+    background: rgba(24, 19, 12, 0.94);
+    border: 1px solid var(--gold);
+    color: var(--gold);
+    font-size: 12px;
+    opacity: 0;
+    pointer-events: none;
+    transition: all 0.22s ease;
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.6);
+  }
+  #toast.show {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+
+  @media (max-width: 900px) {
+    #gesture-left-dock {
+      width: 215px;
+    }
+  }
+  @media (max-width: 780px) {
+    :root {
+      --panel-w: 100vw;
+    }
+    #gesture-left-dock {
+      display: none;
+    }
+    body.panel-open #playback-dock {
+      left: 50%;
+      opacity: 0;
+      pointer-events: none;
+    }
+    body.panel-open #panel-toggle-btn {
+      right: 12px;
+      top: 10px;
+    }
+    .dock-bar {
+      max-width: 94vw;
+      overflow-x: auto;
+    }
+    .brand-title {
+      font-size: 15px;
+    }
+  }
+</style>
+</head>
+<body class="panel-open">
+
+<div id="stage-wrap">
+  <canvas id="webgl-canvas"></canvas>
+</div>
+
+<div id="drop-overlay">
+  <div class="drop-box">
+    <h2>释放图片或 GLB 模型生成星辉粒子</h2>
+    <p>支持 PNG / WebP / JPG 图片与 GLB / GLTF 3D 模型，可多选加入轮播化形队列</p>
+  </div>
+</div>
+
+<div id="hud-top">
+  <div class="brand-row">
+    <div class="brand-title">png纹样粒子工坊<span class="brand-signature">知意TRW</span></div>
+  </div>
+  <div class="hud-pill">
+    <span class="hud-dot"></span>
+    <span id="hud-active-name">等待导入素材</span>
+    <span>·</span>
+    <span>粒子 <b id="hud-count">0</b></span>
+    <span>·</span>
+    <span><b id="hud-fps">60</b> FPS</span>
+  </div>
+</div>
+
+<!-- 左侧隔空手势交互区（统一手势：五指水波拨沙 + 粒子操控） -->
+<div id="gesture-left-dock">
+  <aside class="gesture-panel" id="gesture-guide-card">
+    <div class="gesture-panel-head">
+      <h3 id="gesture-guide-title">手势操作</h3>
+      <button class="gesture-collapse-btn" id="btn-gesture-collapse" type="button">收起</button>
+    </div>
+    <div class="gesture-list">
+      <div class="gesture-item" data-gesture="open">
+        <div class="gesture-desc">
+          <span class="gesture-action">五指张开拨动</span>
+          <span class="gesture-result">化形粒子 · 随指流动</span>
+        </div>
+      </div>
+      <div class="gesture-item" data-gesture="rotate">
+        <div class="gesture-desc">
+          <span class="gesture-action">双指并拢移动</span>
+          <span class="gesture-result">旋转与微倾花纹</span>
+        </div>
+      </div>
+      <div class="gesture-item" data-gesture="lr">
+        <div class="gesture-desc">
+          <span class="gesture-action">食指指左右</span>
+          <span class="gesture-result">切图 / 单图浪涌</span>
+        </div>
+      </div>
+      <div class="gesture-item" data-gesture="fist">
+        <div class="gesture-desc">
+          <span class="gesture-action">握拳</span>
+          <span class="gesture-result">复原花纹 · 长握复位</span>
+        </div>
+      </div>
+    </div>
+
+    <label class="finger-cursor-row">
+      <span>拨动时显示 5 指尖光环</span>
+      <input type="checkbox" id="chk-finger-cursors" checked />
+    </label>
+  </aside>
+
+  <div class="motion-cockpit" id="gesture-cockpit-card">
+    <div class="camera-canvas-box">
+      <video id="webcam-video" playsinline></video>
+      <canvas id="hand-canvas"></canvas>
+    </div>
+    <div class="cockpit-footer" style="justify-content:center;">
+      <button class="cam-btn" id="toggle-cam-btn" type="button" style="width:100%;padding:6px 10px;">启动摄像头</button>
+    </div>
+  </div>
+</div>
+
+<button id="panel-toggle-btn" type="button">⚙ 控制台</button>
+
+<div id="playback-dock">
+  <div class="phase-track" title="拖动滑杆可实时定位动画进度">
+    <span id="phase-label">凝形展示</span>
+    <input type="range" id="phase-scrubber" class="phase-scrubber" min="0" max="1000" step="1" value="0" aria-label="动画进度滑杆" />
+    <span id="phase-pct">0%</span>
+  </div>
+  <div class="dock-bar">
+    <button class="dock-btn primary" id="btn-play" type="button">暂停</button>
+    <button class="dock-btn" id="btn-replay" type="button" title="从第 1 张重新播放">重播</button>
+    <button class="dock-btn" id="btn-loop" type="button">循环:关</button>
+    <button class="dock-btn" id="btn-reset-cam" type="button">视角复位</button>
+    <button class="dock-btn" id="btn-clean-play" type="button" title="隐藏全部界面静止待播（快捷键：Enter / H，按 Esc 退出）">清屏播放</button>
+  </div>
+</div>
+<button id="clean-play-exit" type="button">退出清屏 (Enter / Esc)</button>
+
+<aside id="control-panel">
+  <div class="panel-header">
+    <div>
+      <h1>粒子调控台</h1>
+      <div class="panel-sub">左键旋转 · 右键平移 · 滚轮缩放（自动记忆参数）</div>
+    </div>
+  </div>
+
+  <div class="tab-bar">
+    <button class="tab-btn active" data-tab="tab-source" type="button">素材与动画</button>
+    <button class="tab-btn" data-tab="tab-visual" type="button">粒子与星尘</button>
+  </div>
+
+  <div class="panel-body">
+    <!-- TAB 1: 素材与动画 -->
+    <div class="tab-pane active" id="tab-source">
+      <div class="section-card">
+        <div class="section-head">
+          <div class="section-title"><span class="layer-tag">素材</span> 图片 / GLB 模型队列</div>
+          <span class="panel-sub" id="queue-count-label">0 项素材</span>
+        </div>
+        <div class="upload-zone" id="upload-zone">
+          <strong>点击选择或拖放 PNG 图片 / GLB 模型</strong>
+          <span>支持 PNG / JPG / WebP 与 GLB / GLTF，可混排轮播化形</span>
+        </div>
+        <input type="file" id="file-input" accept="image/png,image/webp,image/jpeg,.glb,.gltf" multiple hidden />
+        <div class="thumb-grid" id="thumb-grid"></div>
+        <div class="btn-row" style="grid-template-columns:1fr;">
+          <button class="mini-btn danger" id="btn-clear-queue" type="button">清空队列</button>
+        </div>
+      </div>
+
+      <div class="section-card">
+        <div class="section-head">
+          <div class="section-title"><span class="layer-tag">构图</span> 画面构图与抠图</div>
+        </div>
+        <div id="ctrl-sampling"></div>
+        <div class="switch-row">
+          <span>自动去除黑底（非透明图适用）</span>
+          <label class="switch">
+            <input type="checkbox" id="chk-remove-dark" checked />
+            <span class="switch-slider"></span>
+          </label>
+        </div>
+      </div>
+
+      <div class="section-card">
+        <div class="section-head">
+          <div class="section-title"><span class="layer-tag">动画</span> 粒子运动</div>
+        </div>
+        <div class="chip-grid" id="mode-chips">
+          <button class="chip-btn active" data-mode="morph_wave" type="button" style="text-align:center;">
+            <strong style="margin-bottom:0;">多图轮播浪涌</strong>
+          </button>
+          <button class="chip-btn" data-mode="single_wave" type="button" style="text-align:center;">
+            <strong style="margin-bottom:0;">单图 3D 浪涌</strong>
+          </button>
+        </div>
+        <div id="ctrl-animation"></div>
+      </div>
+    </div>
+
+    <!-- TAB 2: 粒子与光影 -->
+    <div class="tab-pane" id="tab-visual">
+      <div class="section-card">
+        <div class="section-head">
+          <div class="section-title"><span class="layer-tag">L1</span> 粒子调控</div>
+        </div>
+
+        <div id="ctrl-l1"></div>
+      </div>
+
+      <div class="section-card">
+        <div class="section-head">
+          <div class="section-title"><span class="layer-tag">L2</span> 背景飘浮星尘</div>
+        </div>
+        <div id="ctrl-l2"></div>
+        <div class="color-row">
+          <span class="ctrl-label">颜色</span>
+          <div class="color-right">
+            <span class="color-hex" id="hex-dustColor">#f0cb7e</span>
+            <input type="color" id="clr-dustColor" value="#f0cb7e" />
+            <button class="reset-mini" data-reset-color="dustColor" type="button" title="重置">↺</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="section-card">
+        <div class="section-head">
+          <div class="section-title"><span class="layer-tag">配置</span> 配置管理</div>
+        </div>
+        <div class="persist-hint">所有控件参数修改后均自动保存到浏览器本地，下次打开自动沿用；仅点击「重置全部参数」时恢复出厂默认值。</div>
+        <div class="btn-row">
+          <button class="mini-btn" id="btn-save-local" type="button">立即保存到本地</button>
+          <button class="mini-btn" id="btn-export-json" type="button">导出 JSON</button>
+        </div>
+        <div class="btn-row">
+          <button class="mini-btn" id="btn-import-json" type="button">导入 JSON</button>
+          <button class="mini-btn danger" id="btn-reset-all" type="button">重置全部参数</button>
+        </div>
+        <input type="file" id="json-input" accept="application/json,.json" hidden />
+      </div>
+    </div>
+  </div>
+</aside>
+
+<div id="toast">已保存</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/DRACOLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+<script>
+(() => {
+  'use strict';
+
+  const STORAGE_KEY = 'png_particle_studio_cfg_v7';
+  const LEGACY_STORAGE_KEYS = ['png_particle_studio_cfg_v6', 'png_particle_studio_cfg_v5', 'png_particle_studio_cfg_v4', 'png_particle_studio_cfg_v3'];
+
+  const DEFAULTS = {
+    // Sampling & Composition
+    imageScale: 1.0,
+    removeDarkBg: true,
+    // Animation
+    mode: 'morph_wave',
+    holdDuration: 2.6,
+    transitionDuration: 4.8,
+    noiseFreq: 0.58,
+    noiseAmpXY: 2.35,
+    curlTwist: 0.85,
+    flowSpeed: 0.8,
+    // L1 Main Particles
+    pointSize: 0.95,
+    maxParticles: 24000,
+    pcJitter: 0.03,
+    pcOpacity: 2.0,
+    pcSaturation: 1.55,
+    // L2 Background Stardust
+    dustCount: 900,
+    dustOpacity: 0.34,
+    dustSize: 2.6,
+    dustSpeed: 1.0,
+    dustColor: '#f0cb7e',
+    bgColor: '#060504',
+    // Playback & UI state
+    isPlaying: true,
+    loop: false,
+    panelOpen: true,
+    activeTab: 'tab-source',
+    gestureGuideCollapsed: false,
+    showFingerCursors: true,
+    // Camera viewpoint
+    camera: {
+      theta: 0.0,
+      phi: Math.PI * 0.5,
+      radius: 9.2,
+      targetX: 0.0,
+      targetY: 0.0
+    }
+  };
+
+  const SLIDER_SPECS = {
+    sampling: [
+      { key: 'imageScale', label: '画幅缩放比例', min: 0.5, max: 1.8, step: 0.05 }
+    ],
+    animation: [
+      { key: 'holdDuration', label: '停留时长(秒)', min: 0.5, max: 8.0, step: 0.1 },
+      { key: 'transitionDuration', label: '化形时长(秒)', min: 1.5, max: 12.0, step: 0.2 },
+      { key: 'noiseAmpXY', label: '散开幅度', min: 0.0, max: 5.5, step: 0.05 },
+      { key: 'curlTwist', label: '卷曲力度', min: 0.0, max: 2.8, step: 0.05 },
+      { key: 'flowSpeed', label: '流动速度', min: 0.0, max: 3.0, step: 0.1 }
+    ],
+    l1: [
+      { key: 'pointSize', label: '粒子大小', min: 0.2, max: 3.5, step: 0.05 },
+      { key: 'maxParticles', label: '粒子数量', min: 4000, max: 60000, step: 2000, integer: true, heavy: 'resample' },
+      { key: 'pcJitter', label: '离散幅度', min: 0.0, max: 0.45, step: 0.01 },
+      { key: 'pcOpacity', label: '亮度', min: 0.1, max: 10.0, step: 0.05 },
+      { key: 'pcSaturation', label: '饱和度', min: 0.5, max: 2.5, step: 0.05 }
+    ],
+    l2: [
+      { key: 'dustCount', label: '数量', min: 100, max: 3000, step: 100, integer: true, heavy: 'dust' },
+      { key: 'dustOpacity', label: '透明度', min: 0.0, max: 1.0, step: 0.02 },
+      { key: 'dustSize', label: '粒径', min: 1.0, max: 6.0, step: 0.1 },
+      { key: 'dustSpeed', label: '飘浮速度', min: 0.0, max: 4.0, step: 0.05 }
+    ]
+  };
+
+  const SLIDER_SPEC_MAP = new Map();
+  Object.values(SLIDER_SPECS).forEach((list) => {
+    list.forEach((s) => SLIDER_SPEC_MAP.set(s.key, s));
+  });
+
+  const VALID_ENUMS = {
+    mode: ['morph_wave', 'single_wave'],
+    activeTab: ['tab-source', 'tab-visual']
+  };
+
+  const COLOR_KEYS = ['dustColor'];
+  const BOOL_KEYS = ['removeDarkBg', 'isPlaying', 'loop', 'panelOpen', 'gestureGuideCollapsed', 'showFingerCursors'];
+
+  function cloneDeep(obj) {
+    return JSON.parse(JSON.stringify(obj));
+  }
+
+  function seededRand(seed) {
+    const x = Math.sin(seed * 127.1 + 311.7) * 43758.5453123;
+    return x - Math.floor(x);
+  }
+
+  function sanitizeConfig(raw) {
+    const out = cloneDeep(DEFAULTS);
+    if (!raw || typeof raw !== 'object') return out;
+
+    SLIDER_SPEC_MAP.forEach((spec, key) => {
+      if (raw[key] !== undefined && raw[key] !== null) {
+        const n = Number(raw[key]);
+        if (Number.isFinite(n)) {
+          let clamped = Math.max(spec.min, Math.min(spec.max, n));
+          if (spec.integer) clamped = Math.round(clamped);
+          out[key] = clamped;
+        }
+      }
+    });
+
+    Object.keys(VALID_ENUMS).forEach((key) => {
+      if (VALID_ENUMS[key].includes(raw[key])) {
+        out[key] = raw[key];
+      }
+    });
+
+    BOOL_KEYS.forEach((key) => {
+      if (typeof raw[key] === 'boolean') {
+        out[key] = raw[key];
+      }
+    });
+
+    COLOR_KEYS.forEach((key) => {
+      if (typeof raw[key] === 'string' && /^#[0-9a-fA-F]{6}$/.test(raw[key])) {
+        out[key] = raw[key];
+      }
+    });
+
+    if (raw.camera && typeof raw.camera === 'object') {
+      const c = raw.camera;
+      if (Number.isFinite(Number(c.theta))) out.camera.theta = Number(c.theta);
+      if (Number.isFinite(Number(c.phi))) out.camera.phi = Math.max(0.18, Math.min(Math.PI - 0.18, Number(c.phi)));
+      if (Number.isFinite(Number(c.radius))) out.camera.radius = Math.max(2.6, Math.min(26.0, Number(c.radius)));
+      if (Number.isFinite(Number(c.targetX))) out.camera.targetX = Math.max(-20, Math.min(20, Number(c.targetX)));
+      if (Number.isFinite(Number(c.targetY))) out.camera.targetY = Math.max(-20, Math.min(20, Number(c.targetY)));
+    }
+
+    return out;
+  }
+
+  function loadPersistedConfig() {
+    try {
+      let saved = localStorage.getItem(STORAGE_KEY);
+      let fromLegacy = false;
+      if (!saved) {
+        for (let i = 0; i < LEGACY_STORAGE_KEYS.length; i++) {
+          const legacy = localStorage.getItem(LEGACY_STORAGE_KEYS[i]);
+          if (legacy) {
+            saved = legacy;
+            fromLegacy = true;
+            break;
+          }
+        }
+      }
+      if (saved) {
+        const parsed = sanitizeConfig(JSON.parse(saved));
+        if (fromLegacy) {
+          parsed.loop = false;
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
+        }
+        return parsed;
+      }
+    } catch (e) {
+      // Ignore storage read errors
+    }
+    return cloneDeep(DEFAULTS);
+  }
+
+  let cfg = loadPersistedConfig();
+
+  let toastTimer = null;
+  function showToast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+  }
+
+  function saveConfigSilent() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg));
+    } catch (e) {
+      // Ignore quota / privacy errors
+    }
+  }
+
+  function clearPersistedConfig() {
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+      LEGACY_STORAGE_KEYS.forEach((k) => localStorage.removeItem(k));
+    } catch (e) {
+      // Ignore storage errors
+    }
+  }
+
+  // =========================================================================
+  // 2. IMAGE QUEUE & POINT-CLOUD SAMPLER (MATCHING final.html gvRebuildMandalaPointCloud)
+  // =========================================================================
+  const imageQueue = [];
+  let activeIndex = 0;
+  let nextIndex = 0;
+  let uidCounter = 1;
+
+  function disposeQueueItem(item) {
+    if (!item) return;
+    if (item.glbScene) {
+      item.glbScene.traverse((obj) => {
+        if (obj.isMesh) {
+          if (obj.geometry) obj.geometry.dispose();
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          mats.forEach((m) => {
+            if (!m) return;
+            if (m.map) m.map.dispose();
+            if (m.emissiveMap) m.emissiveMap.dispose();
+            m.dispose();
+          });
+        }
+      });
+      item.glbScene = null;
+    }
+  }
+
+  let sharedGltfLoader = null;
+  function getGltfLoader() {
+    if (sharedGltfLoader) return sharedGltfLoader;
+    if (typeof THREE.GLTFLoader !== 'function') {
+      throw new Error('GLTFLoader 脚本未加载，请检查网络连接');
+    }
+    const loader = new THREE.GLTFLoader();
+    if (typeof THREE.DRACOLoader === 'function') {
+      const dracoLoader = new THREE.DRACOLoader();
+      dracoLoader.setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/libs/draco/');
+      loader.setDRACOLoader(dracoLoader);
+    }
+    sharedGltfLoader = loader;
+    return loader;
+  }
+
+  function extractTextureData(tex) {
+    if (!tex || !tex.image) return null;
+    const img = tex.image;
+    const sw = img.naturalWidth || img.videoWidth || img.width;
+    const sh = img.naturalHeight || img.videoHeight || img.height;
+    if (!sw || !sh) return null;
+    const maxDim = 1024;
+    const scale = Math.min(1, maxDim / Math.max(sw, sh));
+    const w = Math.max(1, Math.round(sw * scale));
+    const h = Math.max(1, Math.round(sh * scale));
+    const off = document.createElement('canvas');
+    off.width = w;
+    off.height = h;
+    const ctx = off.getContext('2d');
+    try {
+      ctx.drawImage(img, 0, 0, w, h);
+      return {
+        data: ctx.getImageData(0, 0, w, h).data,
+        w,
+        h,
+        flipY: tex.flipY !== false,
+        repeatX: tex.repeat ? tex.repeat.x : 1,
+        repeatY: tex.repeat ? tex.repeat.y : 1,
+        offsetX: tex.offset ? tex.offset.x : 0,
+        offsetY: tex.offset ? tex.offset.y : 0
+      };
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function sampleGlbToPointCloud(glbScene, maxCount) {
+    glbScene.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(glbScene);
+    if (box.isEmpty()) {
+      return { pts: [], aspect: 1, worldW: 5.2, worldH: 5.2 };
+    }
+
+    const center = new THREE.Vector3();
+    const size = new THREE.Vector3();
+    box.getCenter(center);
+    box.getSize(size);
+    const maxAxis = Math.max(size.x, size.y, size.z, 1e-5);
+    const normScale = 5.2 / maxAxis;
+
+    const texCache = new Map();
+    const getTexInfo = (tex) => {
+      if (!tex) return null;
+      if (texCache.has(tex.uuid)) return texCache.get(tex.uuid);
+      const info = extractTextureData(tex);
+      texCache.set(tex.uuid, info);
+      return info;
+    };
+
+    const meshes = [];
+    const triCumAreas = [];
+    const triMeta = [];
+    let totalArea = 0;
+
+    const vA = new THREE.Vector3();
+    const vB = new THREE.Vector3();
+    const vC = new THREE.Vector3();
+    const e1 = new THREE.Vector3();
+    const e2 = new THREE.Vector3();
+    const cross = new THREE.Vector3();
+
+    glbScene.traverse((obj) => {
+      if (!obj.isMesh || !obj.geometry) return;
+      const geom = obj.geometry;
+      const posAttr = geom.attributes && geom.attributes.position;
+      if (!posAttr || posAttr.count < 3) return;
+      if (!geom.attributes.normal) {
+        geom.computeVertexNormals();
+      }
+      const normAttr = geom.attributes.normal;
+      const uvAttr = geom.attributes.uv || null;
+      const colAttr = geom.attributes.color || null;
+      const indexAttr = geom.index;
+      const triCount = indexAttr ? Math.floor(indexAttr.count / 3) : Math.floor(posAttr.count / 3);
+      if (triCount <= 0) return;
+
+      const matList = Array.isArray(obj.material) ? obj.material : [obj.material];
+      const matInfos = matList.map((m) => {
+        const baseCol = (m && m.color) ? m.color : new THREE.Color(0xe8c98a);
+        const sR = Math.pow(Math.max(0, Math.min(1, baseCol.r)), 1 / 2.2);
+        const sG = Math.pow(Math.max(0, Math.min(1, baseCol.g)), 1 / 2.2);
+        const sB = Math.pow(Math.max(0, Math.min(1, baseCol.b)), 1 / 2.2);
+        return {
+          r: sR,
+          g: sG,
+          b: sB,
+          tex: m ? getTexInfo(m.map || m.emissiveMap) : null
+        };
+      });
+
+      const normalMatrix = new THREE.Matrix3().getNormalMatrix(obj.matrixWorld);
+      const meshIdx = meshes.length;
+      meshes.push({
+        posAttr,
+        normAttr,
+        uvAttr,
+        colAttr,
+        indexAttr,
+        matrixWorld: obj.matrixWorld.clone(),
+        normalMatrix,
+        matInfos,
+        groups: geom.groups && geom.groups.length > 0 ? geom.groups : null
+      });
+
+      const getMatIdxForTri = (t) => {
+        const groups = meshes[meshIdx].groups;
+        if (!groups) return 0;
+        const vertOffset = t * 3;
+        for (let g = 0; g < groups.length; g++) {
+          if (vertOffset >= groups[g].start && vertOffset < groups[g].start + groups[g].count) {
+            return Math.min(matInfos.length - 1, Math.max(0, groups[g].materialIndex || 0));
+          }
+        }
+        return 0;
+      };
+
+      for (let t = 0; t < triCount; t++) {
+        const i0 = indexAttr ? indexAttr.getX(t * 3) : t * 3;
+        const i1 = indexAttr ? indexAttr.getX(t * 3 + 1) : t * 3 + 1;
+        const i2 = indexAttr ? indexAttr.getX(t * 3 + 2) : t * 3 + 2;
+        vA.fromBufferAttribute(posAttr, i0).applyMatrix4(obj.matrixWorld);
+        vB.fromBufferAttribute(posAttr, i1).applyMatrix4(obj.matrixWorld);
+        vC.fromBufferAttribute(posAttr, i2).applyMatrix4(obj.matrixWorld);
+        e1.subVectors(vB, vA);
+        e2.subVectors(vC, vA);
+        cross.crossVectors(e1, e2);
+        const area = 0.5 * cross.length();
+        if (area <= 1e-10) continue;
+        totalArea += area;
+        triCumAreas.push(totalArea);
+        triMeta.push(meshIdx, i0, i1, i2, getMatIdxForTri(t));
+      }
+    });
+
+    if (triCumAreas.length === 0 || totalArea <= 0) {
+      return { pts: [], aspect: 1, worldW: 5.2, worldH: 5.2 };
+    }
+
+    const count = Math.max(100, Math.round(maxCount));
+    const rawPts = new Array(count);
+    const nA = new THREE.Vector3();
+    const nB = new THREE.Vector3();
+    const nC = new THREE.Vector3();
+    const nOut = new THREE.Vector3();
+    const pOut = new THREE.Vector3();
+
+    const triTotal = triCumAreas.length;
+    for (let i = 0; i < count; i++) {
+      const targetArea = seededRand(i * 1.6180339 + 0.13) * totalArea;
+      let lo = 0;
+      let hi = triTotal - 1;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (triCumAreas[mid] < targetArea) lo = mid + 1;
+        else hi = mid;
+      }
+
+      const base = lo * 5;
+      const mesh = meshes[triMeta[base]];
+      const i0 = triMeta[base + 1];
+      const i1 = triMeta[base + 2];
+      const i2 = triMeta[base + 3];
+      const matInfo = mesh.matInfos[triMeta[base + 4]] || mesh.matInfos[0];
+
+      const r1 = Math.sqrt(seededRand(i * 3.17 + 0.71));
+      const r2 = seededRand(i * 7.41 + 0.29);
+      const w0 = 1.0 - r1;
+      const w1 = r1 * (1.0 - r2);
+      const w2 = r1 * r2;
+
+      vA.fromBufferAttribute(mesh.posAttr, i0);
+      vB.fromBufferAttribute(mesh.posAttr, i1);
+      vC.fromBufferAttribute(mesh.posAttr, i2);
+      pOut.set(
+        vA.x * w0 + vB.x * w1 + vC.x * w2,
+        vA.y * w0 + vB.y * w1 + vC.y * w2,
+        vA.z * w0 + vB.z * w1 + vC.z * w2
+      ).applyMatrix4(mesh.matrixWorld);
+
+      const lx = (pOut.x - center.x) * normScale;
+      const ly = (pOut.y - center.y) * normScale;
+      const lz = (pOut.z - center.z) * normScale;
+
+      if (mesh.normAttr) {
+        nA.fromBufferAttribute(mesh.normAttr, i0);
+        nB.fromBufferAttribute(mesh.normAttr, i1);
+        nC.fromBufferAttribute(mesh.normAttr, i2);
+        nOut.set(
+          nA.x * w0 + nB.x * w1 + nC.x * w2,
+          nA.y * w0 + nB.y * w1 + nC.y * w2,
+          nA.z * w0 + nB.z * w1 + nC.z * w2
+        ).applyMatrix3(mesh.normalMatrix).normalize();
+      } else {
+        nOut.set(0, 0, 1);
+      }
+
+      let cr = matInfo.r;
+      let cg = matInfo.g;
+      let cb = matInfo.b;
+
+      if (matInfo.tex && mesh.uvAttr) {
+        const u0 = mesh.uvAttr.getX(i0), v0 = mesh.uvAttr.getY(i0);
+        const u1 = mesh.uvAttr.getX(i1), v1 = mesh.uvAttr.getY(i1);
+        const u2 = mesh.uvAttr.getX(i2), v2 = mesh.uvAttr.getY(i2);
+        let u = (u0 * w0 + u1 * w1 + u2 * w2) * matInfo.tex.repeatX + matInfo.tex.offsetX;
+        let v = (v0 * w0 + v1 * w1 + v2 * w2) * matInfo.tex.repeatY + matInfo.tex.offsetY;
+        u = ((u % 1) + 1) % 1;
+        v = ((v % 1) + 1) % 1;
+        const px = Math.min(matInfo.tex.w - 1, Math.floor(u * matInfo.tex.w));
+        const py = Math.min(matInfo.tex.h - 1, Math.floor((matInfo.tex.flipY ? (1 - v) : v) * matInfo.tex.h));
+        const pIdx = (py * matInfo.tex.w + px) * 4;
+        cr = (matInfo.tex.data[pIdx] / 255) * matInfo.r;
+        cg = (matInfo.tex.data[pIdx + 1] / 255) * matInfo.g;
+        cb = (matInfo.tex.data[pIdx + 2] / 255) * matInfo.b;
+      } else if (mesh.colAttr) {
+        const vr = mesh.colAttr.getX(i0) * w0 + mesh.colAttr.getX(i1) * w1 + mesh.colAttr.getX(i2) * w2;
+        const vg = mesh.colAttr.getY(i0) * w0 + mesh.colAttr.getY(i1) * w1 + mesh.colAttr.getY(i2) * w2;
+        const vb = mesh.colAttr.getZ(i0) * w0 + mesh.colAttr.getZ(i1) * w1 + mesh.colAttr.getZ(i2) * w2;
+        cr *= Math.pow(Math.max(0, Math.min(1, vr)), 1 / 2.2);
+        cg *= Math.pow(Math.max(0, Math.min(1, vg)), 1 / 2.2);
+        cb *= Math.pow(Math.max(0, Math.min(1, vb)), 1 / 2.2);
+      }
+
+      const luma = 0.299 * cr + 0.587 * cg + 0.114 * cb;
+      const rad = Math.hypot(lx, ly);
+      const radNorm = Math.min(1, Math.hypot(lx, ly, lz) / 2.8);
+      const rVal = seededRand(i * 19.73 + lx * 7.1 + ly * 11.3);
+      const rimBias = Math.min(1, luma * 0.6 + radNorm * 0.45);
+      const ptSize = (0.075 + luma * 0.115) + (rVal > 0.86 ? 0.11 : 0) + rVal * 0.065;
+      const ang = Math.atan2(ly, lx);
+      const sortKey = Math.floor(rad * 7.0) * 100.0 + ang;
+
+      rawPts[i] = {
+        x: lx,
+        y: ly,
+        z: lz,
+        nx: nOut.x,
+        ny: nOut.y,
+        nz: nOut.z,
+        r: Math.min(1, cr),
+        g: Math.min(1, cg),
+        b: Math.min(1, cb),
+        radNorm,
+        rimBias,
+        size: ptSize,
+        rand: rVal,
+        sortKey
+      };
+    }
+
+    rawPts.sort((a, b) => a.sortKey - b.sortKey);
+
+    return {
+      pts: rawPts,
+      aspect: size.x / Math.max(size.y, 1e-5),
+      worldW: size.x * normScale,
+      worldH: size.y * normScale
+    };
+  }
+
+  function renderPointCloudThumbnail(pts) {
+    const sz = 160;
+    const c = document.createElement('canvas');
+    c.width = sz;
+    c.height = sz;
+    const ctx = c.getContext('2d');
+    ctx.clearRect(0, 0, sz, sz);
+    if (!pts || !pts.length) return c.toDataURL('image/png');
+
+    const step = Math.max(1, Math.floor(pts.length / 4200));
+    const subset = [];
+    for (let i = 0; i < pts.length; i += step) subset.push(pts[i]);
+    subset.sort((a, b) => a.z - b.z);
+
+    const scale = (sz * 0.41) / 2.6;
+    const cx = sz * 0.5;
+    const cy = sz * 0.5;
+    for (let i = 0; i < subset.length; i++) {
+      const p = subset[i];
+      const sx = cx + p.x * scale;
+      const sy = cy - p.y * scale;
+      const r = Math.min(255, Math.round(p.r * 255));
+      const g = Math.min(255, Math.round(p.g * 255));
+      const b = Math.min(255, Math.round(p.b * 255));
+      ctx.fillStyle = `rgb(${r},${g},${b})`;
+      ctx.fillRect(sx - 1, sy - 1, 2, 2);
+    }
+    return c.toDataURL('image/png');
+  }
+
+  function clearImageQueueData() {
+    for (let i = 0; i < imageQueue.length; i++) {
+      disposeQueueItem(imageQueue[i]);
+    }
+    imageQueue.length = 0;
+  }
+
+  function sampleImageToPointCloud(sourceEl, maxCount, removeDarkBg) {
+    const sw = sourceEl.naturalWidth || sourceEl.width;
+    const sh = sourceEl.naturalHeight || sourceEl.height;
+    if (!sw || !sh) return null;
+
+    // Dynamically scale sampling grid so maxParticles up to 60,000 always has enough candidates
+    const maxDim = Math.max(280, Math.min(460, Math.ceil(Math.sqrt(maxCount * 2.8))));
+    const scale = Math.min(1.0, maxDim / Math.max(sw, sh));
+    const w = Math.max(16, Math.round(sw * scale));
+    const h = Math.max(16, Math.round(sh * scale));
+
+    const off = document.createElement('canvas');
+    off.width = w;
+    off.height = h;
+    const ctx = off.getContext('2d');
+    ctx.clearRect(0, 0, w, h);
+    ctx.drawImage(sourceEl, 0, 0, w, h);
+    const data = ctx.getImageData(0, 0, w, h).data;
+
+    const alphaMin = 20 / 255;
+    const worldH = 5.2;
+    const aspect = w / h;
+    const worldW = worldH * aspect;
+    const fitScale = worldW > 7.4 ? 7.4 / worldW : 1.0;
+    const finalW = worldW * fitScale;
+    const finalH = worldH * fitScale;
+
+    const candidates = [];
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const idx = (y * w + x) * 4;
+        const a = data[idx + 3] / 255;
+        if (a < alphaMin) continue;
+        const r = data[idx] / 255;
+        const g = data[idx + 1] / 255;
+        const b = data[idx + 2] / 255;
+        const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+        if (removeDarkBg && a > 0.92 && luma < 0.085) continue;
+        candidates.push({ x, y, r, g, b, luma });
+      }
+    }
+
+    if (!candidates.length) {
+      return { pts: [], aspect, worldW: finalW, worldH: finalH };
+    }
+
+    // Fisher-Yates seeded shuffle (matching final.html)
+    for (let k = candidates.length - 1; k > 0; k--) {
+      const j = Math.floor(seededRand(k * 1.37 + 0.5) * (k + 1));
+      const tmp = candidates[k];
+      candidates[k] = candidates[j];
+      candidates[j] = tmp;
+    }
+
+    const count = Math.min(maxCount, candidates.length);
+    const rawPts = new Array(count);
+
+    for (let i = 0; i < count; i++) {
+      const c = candidates[i];
+      const u = c.x / Math.max(1, w - 1);
+      const v = c.y / Math.max(1, h - 1);
+      const lx = (u - 0.5) * finalW + (seededRand(i * 3.17) - 0.5) * (finalW / w);
+      const ly = (0.5 - v) * finalH + (seededRand(i * 7.41) - 0.5) * (finalH / h);
+      const lz = (seededRand(i * 11.9) - 0.5) * 0.045;
+      const radNorm = Math.min(1, Math.hypot(u - 0.5, v - 0.5) * 2.0);
+      const rVal = seededRand(i * 19.73 + lx * 7.1 + ly * 11.3);
+      const rimBias = Math.min(1, c.luma * 0.6 + radNorm * 0.45);
+      // final.html luminance-weighted pearl sizing + 14% sparkle pearls
+      const ptSize = (0.075 + c.luma * 0.115) + (rVal > 0.86 ? 0.11 : 0) + rVal * 0.065;
+
+      const rad = Math.hypot(lx, ly);
+      const ang = Math.atan2(ly, lx);
+      const sortKey = Math.floor(rad * 7.0) * 100.0 + ang;
+
+      rawPts[i] = {
+        x: lx,
+        y: ly,
+        z: lz,
+        nx: (u - 0.5) * 0.35,
+        ny: (0.5 - v) * 0.35,
+        nz: 0.92,
+        r: c.r,
+        g: c.g,
+        b: c.b,
+        radNorm,
+        rimBias,
+        size: ptSize,
+        rand: rVal,
+        sortKey
+      };
+    }
+
+    // Spatial sort for graceful multi-asset morphing
+    rawPts.sort((a, b) => a.sortKey - b.sortKey);
+
+    return {
+      pts: rawPts,
+      aspect,
+      worldW: finalW,
+      worldH: finalH
+    };
+  }
+
+  function resampleAllImages() {
+    for (let i = 0; i < imageQueue.length; i++) {
+      const it = imageQueue[i];
+      if (it.kind === 'glb' && it.glbScene) {
+        it.sampled = sampleGlbToPointCloud(it.glbScene, cfg.maxParticles);
+      } else if (it.sourceEl) {
+        it.sampled = sampleImageToPointCloud(it.sourceEl, cfg.maxParticles, cfg.removeDarkBg);
+      }
+    }
+    rebuildParticleGeometry();
+  }
+
+  // =========================================================================
+  // 3. THREE.JS SCENE & CAMERA ORBIT
+  // =========================================================================
+  const canvas = document.getElementById('webgl-canvas');
+  const renderer = new THREE.WebGLRenderer({
+    canvas,
+    antialias: true,
+    alpha: false,
+    preserveDrawingBuffer: true,
+    powerPreference: 'high-performance'
+  });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.outputEncoding = THREE.sRGBEncoding;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.06;
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(cfg.bgColor);
+
+  const patternGroup = new THREE.Group();
+  scene.add(patternGroup);
+  let targetPatternRotY = 0;
+  let manualPatternRotY = 0;
+  let targetPatternRotX = 0;
+  let gestureParticleActive = false;
+  let gestureDisperseBoost = 0;
+  let targetGestureDisperseBoost = 0;
+  const handFlowOffset = new THREE.Vector2(0, 0);
+  const targetHandFlowOffset = new THREE.Vector2(0, 0);
+  const waveFlowVec = new THREE.Vector3(0, 0, 0);
+  let waveFlowBoostVel = 0;
+
+  const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 120);
+  const camState = {
+    theta: cfg.camera.theta,
+    phi: cfg.camera.phi,
+    radius: cfg.camera.radius,
+    targetX: cfg.camera.targetX,
+    targetY: cfg.camera.targetY,
+    targetZ: 0,
+    goalTheta: cfg.camera.theta,
+    goalPhi: cfg.camera.phi,
+    goalRadius: cfg.camera.radius,
+    goalTargetX: cfg.camera.targetX,
+    goalTargetY: cfg.camera.targetY,
+    dragging: false,
+    panning: false,
+    lastX: 0,
+    lastY: 0
+  };
+
+  function persistCameraState() {
+    cfg.camera = {
+      theta: Number(camState.goalTheta.toFixed(4)),
+      phi: Number(camState.goalPhi.toFixed(4)),
+      radius: Number(camState.goalRadius.toFixed(4)),
+      targetX: Number(camState.goalTargetX.toFixed(4)),
+      targetY: Number(camState.goalTargetY.toFixed(4))
+    };
+    saveConfigSilent();
+  }
+
+  function resetCamera(shouldSave) {
+    camState.goalTheta = DEFAULTS.camera.theta;
+    camState.goalPhi = DEFAULTS.camera.phi;
+    camState.goalRadius = DEFAULTS.camera.radius;
+    camState.goalTargetX = DEFAULTS.camera.targetX;
+    camState.goalTargetY = DEFAULTS.camera.targetY;
+    targetPatternRotY = 0;
+    targetPatternRotX = 0;
+    targetGestureDisperseBoost = 0;
+    if (shouldSave) persistCameraState();
+  }
+
+  function updateCamera(dt) {
+    const damp = 1 - Math.exp(-dt * 9.0);
+    camState.theta += (camState.goalTheta - camState.theta) * damp;
+    camState.phi += (camState.goalPhi - camState.phi) * damp;
+    camState.radius += (camState.goalRadius - camState.radius) * damp;
+    camState.targetX += (camState.goalTargetX - camState.targetX) * damp;
+    camState.targetY += (camState.goalTargetY - camState.targetY) * damp;
+    manualPatternRotY += (targetPatternRotY - manualPatternRotY) * damp;
+    patternGroup.rotation.x += (targetPatternRotX - patternGroup.rotation.x) * damp;
+
+    patternGroup.rotation.y = manualPatternRotY;
+    patternGroup.rotation.z = 0;
+
+    const sinPhi = Math.sin(camState.phi);
+    camera.position.set(
+      camState.targetX + camState.radius * sinPhi * Math.sin(camState.theta),
+      camState.targetY + camState.radius * Math.cos(camState.phi),
+      camState.targetZ + camState.radius * sinPhi * Math.cos(camState.theta)
+    );
+    camera.lookAt(camState.targetX, camState.targetY, camState.targetZ);
+    alignDockUnderPattern();
+  }
+
+  const playbackDockEl = document.getElementById('playback-dock');
+  const _patternCenterProj = new THREE.Vector3();
+  let lastDockLeftPx = -1;
+
+  function alignDockUnderPattern() {
+    if (!playbackDockEl) return;
+    camera.updateMatrixWorld();
+    _patternCenterProj.set(patternGroup.position.x, patternGroup.position.y, patternGroup.position.z);
+    _patternCenterProj.project(camera);
+    let sx = (_patternCenterProj.x * 0.5 + 0.5) * window.innerWidth;
+    if (!Number.isFinite(sx)) sx = window.innerWidth * 0.5;
+    const dockW = playbackDockEl.offsetWidth || 420;
+    const halfW = dockW * 0.5;
+    const panelEl = document.getElementById('control-panel');
+    const rightReserved = (cfg.panelOpen && window.innerWidth > 780 && panelEl) ? panelEl.offsetWidth : 0;
+    const minX = halfW + 14;
+    const maxX = Math.max(minX, window.innerWidth - rightReserved - halfW - 14);
+    const clampedX = Math.max(minX, Math.min(maxX, sx));
+    const roundedX = Math.round(clampedX * 2) / 2;
+    if (roundedX !== lastDockLeftPx) {
+      lastDockLeftPx = roundedX;
+      playbackDockEl.style.left = `${roundedX}px`;
+    }
+  }
+
+  let wheelSaveTimer = null;
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  canvas.addEventListener('pointerdown', (e) => {
+    canvas.setPointerCapture(e.pointerId);
+    camState.dragging = true;
+    camState.panning = (e.button === 2 || e.shiftKey);
+    camState.lastX = e.clientX;
+    camState.lastY = e.clientY;
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (camState.dragging) {
+      const dx = e.clientX - camState.lastX;
+      const dy = e.clientY - camState.lastY;
+      camState.lastX = e.clientX;
+      camState.lastY = e.clientY;
+
+      if (camState.panning) {
+        const panScale = camState.radius * 0.0014;
+        camState.goalTargetX = Math.max(-20, Math.min(20, camState.goalTargetX - dx * panScale));
+        camState.goalTargetY = Math.max(-20, Math.min(20, camState.goalTargetY + dy * panScale));
+      } else {
+        camState.goalTheta -= dx * 0.0065;
+        camState.goalPhi = Math.max(0.18, Math.min(Math.PI - 0.18, camState.goalPhi - dy * 0.0065));
+      }
+    }
+  });
+  const endCameraDrag = (e) => {
+    if (camState.dragging) {
+      camState.dragging = false;
+      camState.panning = false;
+      persistCameraState();
+    }
+    try { canvas.releasePointerCapture(e.pointerId); } catch (_) {}
+  };
+  canvas.addEventListener('pointerup', endCameraDrag);
+  canvas.addEventListener('pointercancel', endCameraDrag);
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const factor = Math.exp(e.deltaY * 0.0011);
+    camState.goalRadius = Math.max(2.6, Math.min(26.0, camState.goalRadius * factor));
+    clearTimeout(wheelSaveTimer);
+    wheelSaveTimer = setTimeout(persistCameraState, 220);
+  }, { passive: false });
+
+  // =========================================================================
+  // 4. GLSL SHADERS (final.html gvMandalaPcMat + 66.mp4 3D SIMPLEX WAVE)
+  // =========================================================================
+  const MAIN_VERT = `
+    uniform float uTime;
+    uniform float uLiveTime;
+    uniform float uPixelRatio;
+    uniform vec4 uFingerPos[5];
+    uniform vec4 uFingerVel[5];
+    uniform float uFingerRadius;
+    uniform vec2 uHandFlow;
+    uniform vec3 uWaveFlow;
+    uniform float uPointSize;
+    uniform float uJitter;
+    uniform float uFlowSpeed;
+    uniform float uOpacity;
+    uniform float uMorph;
+    uniform float uDisperse;
+    uniform float uImageScale;
+    uniform float uNoiseFreq;
+    uniform float uNoiseAmpXY;
+    uniform float uNoiseAmpZ;
+    uniform float uCurlTwist;
+
+    attribute vec3 aTarget;
+    attribute vec3 aColorA;
+    attribute vec3 aColorB;
+    attribute vec3 aNormalA;
+    attribute vec3 aNormalB;
+    attribute float aRand;
+    attribute float aSizeA;
+    attribute float aSizeB;
+    attribute float aRimBiasA;
+    attribute float aRimBiasB;
+
+    varying vec3 vColor;
+    varying float vAlpha;
+    varying float vHot;
+
+    // 3D Simplex Noise (Ashima Arts)
+    vec3 mod289(vec3 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+    vec4 mod289(vec4 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+    vec4 permute(vec4 x) { return mod289(((x * 34.0) + 1.0) * x); }
+    vec4 taylorInvSqrt(vec4 r) { return 1.79284291400159 - 0.85373472095314 * r; }
+
+    float snoise(vec3 v) {
+      const vec2 C = vec2(1.0 / 6.0, 1.0 / 3.0);
+      const vec4 D = vec4(0.0, 0.5, 1.0, 2.0);
+      vec3 i  = floor(v + dot(v, C.yyy));
+      vec3 x0 = v - i + dot(i, C.xxx);
+      vec3 g = step(x0.yzx, x0.xyz);
+      vec3 l = 1.0 - g;
+      vec3 i1 = min(g.xyz, l.zxy);
+      vec3 i2 = max(g.xyz, l.zxy);
+      vec3 x1 = x0 - i1 + C.xxx;
+      vec3 x2 = x0 - i2 + C.yyy;
+      vec3 x3 = x0 - D.yyy;
+      i = mod289(i);
+      vec4 p = permute(permute(permute(
+                i.z + vec4(0.0, i1.z, i2.z, 1.0))
+              + i.y + vec4(0.0, i1.y, i2.y, 1.0))
+              + i.x + vec4(0.0, i1.x, i2.x, 1.0));
+      float n_ = 0.142857142857;
+      vec3 ns = n_ * D.wyz - D.xzx;
+      vec4 j = p - 49.0 * floor(p * ns.z * ns.z);
+      vec4 x_ = floor(j * ns.z);
+      vec4 y_ = floor(j - 7.0 * x_);
+      vec4 x = x_ * ns.x + ns.yyyy;
+      vec4 y = y_ * ns.x + ns.yyyy;
+      vec4 h = 1.0 - abs(x) - abs(y);
+      vec4 b0 = vec4(x.xy, y.xy);
+      vec4 b1 = vec4(x.zw, y.zw);
+      vec4 s0 = floor(b0) * 2.0 + 1.0;
+      vec4 s1 = floor(b1) * 2.0 + 1.0;
+      vec4 sh = -step(h, vec4(0.0));
+      vec4 a0 = b0.xzyw + s0.xzyw * sh.xxyy;
+      vec4 a1 = b1.xzyw + s1.xzyw * sh.zzww;
+      vec3 p0 = vec3(a0.xy, h.x);
+      vec3 p1 = vec3(a0.zw, h.y);
+      vec3 p2 = vec3(a1.xy, h.z);
+      vec3 p3 = vec3(a1.zw, h.w);
+      vec4 norm = taylorInvSqrt(vec4(dot(p0, p0), dot(p1, p1), dot(p2, p2), dot(p3, p3)));
+      p0 *= norm.x; p1 *= norm.y; p2 *= norm.z; p3 *= norm.w;
+      vec4 m = max(0.6 - vec4(dot(x0, x0), dot(x1, x1), dot(x2, x2), dot(x3, x3)), 0.0);
+      m = m * m;
+      return 42.0 * dot(m * m, vec4(dot(p0, x0), dot(p1, x1), dot(p2, x2), dot(p3, x3)));
+    }
+
+    vec3 noiseVec3(vec3 p) {
+      float nx = snoise(p + vec3(0.0, 0.0, 0.0));
+      float ny = snoise(p + vec3(19.19, 47.3, 11.7));
+      float nz = snoise(p + vec3(73.1, 13.7, 37.9));
+      vec3 p2 = p * 2.05 + vec3(5.2, 1.3, 8.7);
+      nx += 0.35 * snoise(p2);
+      ny += 0.35 * snoise(p2 + vec3(11.3, 29.1, 7.4));
+      nz += 0.35 * snoise(p2 + vec3(41.2, 17.8, 23.5));
+      return vec3(nx, ny, nz);
+    }
+
+    void main() {
+      float localMorph = smoothstep(0.0, 1.0, clamp((uMorph - aRand * 0.22) / 0.78, 0.0, 1.0));
+      vec3 basePos = mix(position, aTarget, localMorph) * uImageScale;
+      vec3 aNorm = normalize(mix(aNormalA, aNormalB, localMorph));
+      float aSize = mix(aSizeA, aSizeB, localMorph);
+      float aRimBias = mix(aRimBiasA, aRimBiasB, localMorph);
+      vColor = mix(aColorA, aColorB, localMorph);
+
+      float t = uTime * uFlowSpeed;
+
+      // final.html organic micro-shimmer jitter & breathing along normal
+      vec3 pos = basePos;
+      pos += vec3(
+        sin(pos.x * 4.5 + t * 1.3 + aRand * 6.2831),
+        cos(pos.y * 5.1 - t * 1.1 + aRand * 9.4247),
+        sin(pos.z * 4.7 + t * 1.5 + aRand * 12.566)
+      ) * uJitter;
+      pos += aNorm * (sin(t * 1.2 + aRand * 12.0) * 0.02 * (0.4 + aRimBias));
+
+      // 66.mp4 coherent 3D noise wave dispersion & reformation (continuously steered by 5-finger flow)
+      float d = uDisperse;
+      float waveT = t + uWaveFlow.z;
+      if (d > 0.0001) {
+        vec3 nCoord = basePos * uNoiseFreq + vec3(waveT * 0.42 - uWaveFlow.x, waveT * 0.30 - uWaveFlow.y, waveT * 0.48);
+        vec3 nVec = noiseVec3(nCoord);
+        float angle = d * uCurlTwist * (0.45 + 0.55 * nVec.z);
+        float ca = cos(angle);
+        float sa = sin(angle);
+        vec2 rotXY = vec2(
+          pos.x * ca - pos.y * sa,
+          pos.x * sa + pos.y * ca
+        );
+        pos.xy = mix(pos.xy, rotXY, d);
+        pos.x += nVec.x * uNoiseAmpXY * d;
+        pos.y += nVec.y * uNoiseAmpXY * d;
+        pos.z += nVec.z * uNoiseAmpZ * d;
+        pos.xy += uHandFlow * (0.35 + 0.65 * aRand) * d;
+      }
+
+      // Subtle 5-finger local current & shimmer along the flowing silk wave (no Z lunge)
+      float fingerSparkle = 0.0;
+      float fRad = max(0.35, uFingerRadius);
+      for (int i = 0; i < 5; i++) {
+        float fActive = uFingerPos[i].w;
+        if (fActive > 0.005) {
+          vec2 diff = pos.xy - uFingerPos[i].xy;
+          float dist = length(diff);
+          if (dist < fRad * 2.4) {
+            float falloff = exp(-(dist * dist) / (fRad * fRad * 0.78));
+            float energy = uFingerVel[i].z;
+            pos.xy += uFingerVel[i].xy * falloff * fActive * 0.38;
+            fingerSparkle += falloff * fActive * (0.14 + energy * 0.38);
+          }
+        }
+      }
+      fingerSparkle = clamp(fingerSparkle, 0.0, 0.85);
+
+      vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
+      vec3 viewN = normalize(normalMatrix * aNorm);
+      vec3 viewDir = normalize(-mvPosition.xyz);
+
+      // Exact final.html Fresnel + Rim + Twinkle + HotSparkle pipeline
+      float fresnel = pow(1.0 - clamp(abs(dot(viewN, viewDir)), 0.0, 1.0), 1.65);
+      float rimBoost = 0.52 + fresnel * 0.85 + aRimBias * 0.55 + fingerSparkle * 0.42;
+      float twWave = 0.5 + 0.5 * sin(t * (2.5 + aRand * 4.5) + aRand * 43.0);
+      float twinkle = 0.50 + 0.50 * pow(twWave, 2.0);
+      float hotSparkle = step(0.84, aRand) * pow(twWave, 3.0);
+
+      vHot = clamp(fresnel * 0.45 + hotSparkle * 0.95 + aRimBias * 0.30 + fingerSparkle * 0.55, 0.0, 1.0);
+      vAlpha = clamp(uOpacity * 0.72 * rimBoost * twinkle, 0.0, 1.0);
+
+      float sizeBoost = 1.0 + hotSparkle * 0.72 + aRimBias * 0.22 + fingerSparkle * 0.48;
+      gl_PointSize = clamp(aSize * sizeBoost * uPointSize * uPixelRatio * (165.0 / max(1.0, -mvPosition.z)), 0.6, 64.0);
+      gl_Position = projectionMatrix * mvPosition;
+    }
+  `;
+
+  const MAIN_FRAG = `
+    uniform float uOpacity;
+    uniform float uSaturation;
+
+    varying vec3 vColor;
+    varying float vAlpha;
+    varying float vHot;
+
+    void main() {
+      if (vAlpha < 0.008) discard;
+
+      float hdrBoost = mix(0.65, 1.0, clamp(uOpacity, 0.0, 1.0)) + max(0.0, uOpacity - 1.0) * 0.55;
+      vec2 p = gl_PointCoord - vec2(0.5);
+      float d = length(p);
+      if (d > 0.5) discard;
+
+      float solidDisc = 1.0 - smoothstep(0.26, 0.46, d);
+      float tightRim = exp(-d * 9.5) * 0.22;
+      float a = clamp((solidDisc + tightRim) * vAlpha, 0.0, 1.0);
+      if (a < 0.01) discard;
+
+      float lum = dot(vColor, vec3(0.299, 0.587, 0.114));
+      vec3 satCol = clamp(mix(vec3(lum), vColor, uSaturation), 0.0, 1.45);
+      gl_FragColor = vec4(satCol * (1.05 + solidDisc * 0.32) * hdrBoost, a);
+    }
+  `;
+
+  // L2 Background Stardust Shader
+  const DUST_VERT = `
+    uniform float uTime;
+    uniform float uSize;
+    uniform float uPixelRatio;
+    attribute float aPhase;
+    varying float vTwinkle;
+
+    void main() {
+      vec3 p = position;
+      p.y += sin(uTime * 0.55 + aPhase * 6.283) * 0.36;
+      p.x += cos(uTime * 0.44 + aPhase * 9.42) * 0.32;
+      vec4 mv = modelViewMatrix * vec4(p, 1.0);
+      gl_Position = projectionMatrix * mv;
+      gl_PointSize = clamp(uSize * uPixelRatio * (10.0 / max(-mv.z, 2.0)), 1.0, 10.0);
+      vTwinkle = 0.55 + 0.45 * sin(uTime * 1.9 + aPhase * 25.0);
+    }
+  `;
+
+  const DUST_FRAG = `
+    uniform vec3 uColor;
+    uniform float uOpacity;
+    varying float vTwinkle;
+
+    void main() {
+      vec2 p = gl_PointCoord - 0.5;
+      float d = length(p);
+      if (d > 0.5) discard;
+      float g = pow(max(1.0 - d * 2.0, 0.0), 2.4);
+      gl_FragColor = vec4(uColor, g * uOpacity * vTwinkle);
+    }
+  `;
+
+  // =========================================================================
+  // 5. SCENE OBJECTS (L1 MAIN POINT CLOUD + HYBRID SOLID PLANE, L2 DUST)
+  // =========================================================================
+  let mainPoints = null;
+  let mainMaterial = null;
+  let dustPoints = null;
+  let dustMaterial = null;
+  const _dustBaseCol = new THREE.Color();
+
+  // Five-finger golden ripple cursor halos in patternGroup local space
+  const FINGER_TIP_INDICES = [4, 8, 12, 16, 20];
+  const fingerCursorPositions = new Float32Array(5 * 3);
+  const fingerCursorEnergies = new Float32Array(5);
+  const fingerCursorPresence = new Float32Array(5);
+  const fingerCursorGeo = new THREE.BufferGeometry();
+  fingerCursorGeo.setAttribute('position', new THREE.BufferAttribute(fingerCursorPositions, 3));
+  fingerCursorGeo.setAttribute('aEnergy', new THREE.BufferAttribute(fingerCursorEnergies, 1));
+  fingerCursorGeo.setAttribute('aPresence', new THREE.BufferAttribute(fingerCursorPresence, 1));
+  const fingerCursorMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    uniforms: {
+      uPixelRatio: { value: renderer.getPixelRatio() },
+      uTime: { value: 0 }
+    },
+    vertexShader: `
+      uniform float uPixelRatio;
+      attribute float aEnergy;
+      attribute float aPresence;
+      varying float vEnergy;
+      varying float vPresence;
+      void main() {
+        vEnergy = aEnergy;
+        vPresence = aPresence;
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        gl_Position = projectionMatrix * mv;
+        float sz = (20.0 + aEnergy * 16.0) * uPixelRatio * (9.5 / max(2.0, -mv.z));
+        gl_PointSize = clamp(sz * aPresence, 0.0, 72.0);
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime;
+      varying float vEnergy;
+      varying float vPresence;
+      void main() {
+        if (vPresence < 0.02) discard;
+        vec2 p = gl_PointCoord - 0.5;
+        float d = length(p);
+        if (d > 0.5) discard;
+        float ring = exp(-pow((d - 0.34) * 14.0, 2.0)) * (0.65 + 0.35 * sin(uTime * 8.0));
+        float core = exp(-d * 9.0) * 0.72;
+        float alpha = clamp((ring + core) * vPresence * (0.55 + vEnergy * 0.35), 0.0, 0.92);
+        vec3 col = mix(vec3(0.92, 0.74, 0.42), vec3(1.0, 0.95, 0.78), clamp(vEnergy * 0.65, 0.0, 1.0));
+        gl_FragColor = vec4(col, alpha);
+      }
+    `
+  });
+  const fingerCursorPoints = new THREE.Points(fingerCursorGeo, fingerCursorMat);
+  fingerCursorPoints.visible = false;
+  fingerCursorPoints.renderOrder = 20;
+  patternGroup.add(fingerCursorPoints);
+
+  function createMainMaterial() {
+    return new THREE.ShaderMaterial({
+      vertexShader: MAIN_VERT,
+      fragmentShader: MAIN_FRAG,
+      transparent: true,
+      depthTest: true,
+      depthWrite: false,
+      blending: THREE.NormalBlending,
+      uniforms: {
+        uTime: { value: 0 },
+        uLiveTime: { value: 0 },
+        uPixelRatio: { value: renderer.getPixelRatio() },
+        uFingerPos: { value: Array.from({ length: 5 }, () => new THREE.Vector4(0, 0, 0, 0)) },
+        uFingerVel: { value: Array.from({ length: 5 }, () => new THREE.Vector4(0, 0, 0, 0)) },
+        uFingerRadius: { value: 1.85 * cfg.imageScale },
+        uHandFlow: { value: new THREE.Vector2(0, 0) },
+        uWaveFlow: { value: new THREE.Vector3(0, 0, 0) },
+        uPointSize: { value: cfg.pointSize },
+        uJitter: { value: cfg.pcJitter },
+        uFlowSpeed: { value: cfg.flowSpeed },
+        uOpacity: { value: cfg.pcOpacity },
+        uSaturation: { value: cfg.pcSaturation },
+        uMorph: { value: 0 },
+        uDisperse: { value: 0 },
+        uImageScale: { value: cfg.imageScale },
+        uNoiseFreq: { value: cfg.noiseFreq },
+        uNoiseAmpXY: { value: cfg.noiseAmpXY },
+        uNoiseAmpZ: { value: cfg.noiseAmpXY * 1.32 },
+        uCurlTwist: { value: cfg.curlTwist }
+      }
+    });
+  }
+
+  function rebuildParticleGeometry() {
+    if (mainPoints) {
+      patternGroup.remove(mainPoints);
+      mainPoints.geometry.dispose();
+      mainPoints = null;
+    }
+    if (imageQueue.length === 0) {
+      document.getElementById('hud-count').textContent = '0';
+      document.getElementById('hud-active-name').textContent = '请放入图片或 GLB';
+      return;
+    }
+
+    const itemA = imageQueue[activeIndex % imageQueue.length];
+    const itemB = imageQueue[nextIndex % imageQueue.length];
+    const ptsA = (itemA.sampled && itemA.sampled.pts) || [];
+    const ptsB = (itemB.sampled && itemB.sampled.pts) || ptsA;
+
+    const count = Math.max(ptsA.length, ptsB.length, 1);
+    const posArr = new Float32Array(count * 3);
+    const tgtArr = new Float32Array(count * 3);
+    const colA = new Float32Array(count * 3);
+    const colB = new Float32Array(count * 3);
+    const normA = new Float32Array(count * 3);
+    const normB = new Float32Array(count * 3);
+    const randArr = new Float32Array(count);
+    const sizeA = new Float32Array(count);
+    const sizeB = new Float32Array(count);
+    const rimA = new Float32Array(count);
+    const rimB = new Float32Array(count);
+
+    const fallbackPt = { x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 1, r: 1, g: 0.85, b: 0.5, radNorm: 0.5, rimBias: 0.5, size: 0.14, rand: 0.5 };
+
+    for (let i = 0; i < count; i++) {
+      const a = ptsA.length > 0 ? ptsA[Math.floor((i / count) * ptsA.length)] : fallbackPt;
+      const b = ptsB.length > 0 ? ptsB[Math.floor((i / count) * ptsB.length)] : a;
+
+      const i3 = i * 3;
+      posArr[i3] = a.x;
+      posArr[i3 + 1] = a.y;
+      posArr[i3 + 2] = a.z;
+
+      tgtArr[i3] = b.x;
+      tgtArr[i3 + 1] = b.y;
+      tgtArr[i3 + 2] = b.z;
+
+      normA[i3] = a.nx;
+      normA[i3 + 1] = a.ny;
+      normA[i3 + 2] = a.nz;
+
+      normB[i3] = b.nx;
+      normB[i3 + 1] = b.ny;
+      normB[i3 + 2] = b.nz;
+
+      colA[i3] = a.r; colA[i3 + 1] = a.g; colA[i3 + 2] = a.b;
+      colB[i3] = b.r; colB[i3 + 1] = b.g; colB[i3 + 2] = b.b;
+
+      randArr[i] = seededRand(i * 19.73 + 0.31);
+      sizeA[i] = a.size;
+      sizeB[i] = b.size;
+      rimA[i] = a.rimBias;
+      rimB[i] = b.rimBias;
+    }
+
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
+    geom.setAttribute('aTarget', new THREE.BufferAttribute(tgtArr, 3));
+    geom.setAttribute('aColorA', new THREE.BufferAttribute(colA, 3));
+    geom.setAttribute('aColorB', new THREE.BufferAttribute(colB, 3));
+    geom.setAttribute('aNormalA', new THREE.BufferAttribute(normA, 3));
+    geom.setAttribute('aNormalB', new THREE.BufferAttribute(normB, 3));
+    geom.setAttribute('aRand', new THREE.BufferAttribute(randArr, 1));
+    geom.setAttribute('aSizeA', new THREE.BufferAttribute(sizeA, 1));
+    geom.setAttribute('aSizeB', new THREE.BufferAttribute(sizeB, 1));
+    geom.setAttribute('aRimBiasA', new THREE.BufferAttribute(rimA, 1));
+    geom.setAttribute('aRimBiasB', new THREE.BufferAttribute(rimB, 1));
+
+    if (!mainMaterial) mainMaterial = createMainMaterial();
+    mainPoints = new THREE.Points(geom, mainMaterial);
+    patternGroup.add(mainPoints);
+
+    document.getElementById('hud-count').textContent = count.toLocaleString();
+    document.getElementById('hud-active-name').textContent = itemA.name;
+    syncUniforms();
+  }
+
+  function rebuildDustGeometry() {
+    if (dustPoints) {
+      scene.remove(dustPoints);
+      dustPoints.geometry.dispose();
+      dustPoints = null;
+    }
+    const count = Math.max(50, Math.round(cfg.dustCount));
+    const pos = new Float32Array(count * 3);
+    const phase = new Float32Array(count);
+
+    for (let i = 0; i < count; i++) {
+      pos[i * 3] = (Math.random() - 0.5) * 20;
+      pos[i * 3 + 1] = (Math.random() - 0.5) * 14;
+      pos[i * 3 + 2] = (Math.random() - 0.5) * 14 - 2.0;
+      phase[i] = Math.random();
+    }
+
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geom.setAttribute('aPhase', new THREE.BufferAttribute(phase, 1));
+
+    if (!dustMaterial) {
+      dustMaterial = new THREE.ShaderMaterial({
+        vertexShader: DUST_VERT,
+        fragmentShader: DUST_FRAG,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        uniforms: {
+          uTime: { value: 0 },
+          uSize: { value: cfg.dustSize },
+          uOpacity: { value: cfg.dustOpacity },
+          uColor: { value: new THREE.Color(cfg.dustColor) },
+          uPixelRatio: { value: renderer.getPixelRatio() }
+        }
+      });
+    }
+    dustPoints = new THREE.Points(geom, dustMaterial);
+    scene.add(dustPoints);
+  }
+
+  // =========================================================================
+  // 6. SYNC UNIFORMS & ANIMATION TIMELINE (WITH DRAGGABLE SCRUBBER)
+  // =========================================================================
+  let simTime = 0;
+  let dustTime = 0;
+  let phaseClock = 0;
+  let isScrubbing = false;
+  let queueFinished = false;
+
+  const phaseLabelEl = document.getElementById('phase-label');
+  const phaseScrubberEl = document.getElementById('phase-scrubber');
+  const phasePctEl = document.getElementById('phase-pct');
+
+  function setScrubberVisual(ratio) {
+    const clamped = Math.max(0, Math.min(1, ratio));
+    const pct = Math.round(clamped * 100);
+    if (!isScrubbing) {
+      phaseScrubberEl.value = Math.round(clamped * 1000);
+    }
+    phaseScrubberEl.style.setProperty('--pct', `${(clamped * 100).toFixed(1)}%`);
+    phasePctEl.textContent = `${pct}%`;
+  }
+
+  function syncUniforms() {
+    scene.background.set(cfg.bgColor);
+    if (mainMaterial) {
+      const u = mainMaterial.uniforms;
+      u.uImageScale.value = cfg.imageScale;
+      u.uFingerRadius.value = 1.85 * cfg.imageScale;
+      u.uNoiseFreq.value = cfg.noiseFreq;
+      u.uNoiseAmpXY.value = cfg.noiseAmpXY;
+      u.uNoiseAmpZ.value = cfg.noiseAmpXY * 1.32;
+      u.uCurlTwist.value = cfg.curlTwist;
+      u.uFlowSpeed.value = cfg.flowSpeed;
+      u.uPointSize.value = cfg.pointSize;
+      u.uJitter.value = cfg.pcJitter;
+      u.uOpacity.value = cfg.pcOpacity;
+      u.uSaturation.value = cfg.pcSaturation;
+    }
+    if (dustMaterial) {
+      dustMaterial.uniforms.uSize.value = cfg.dustSize;
+      dustMaterial.uniforms.uOpacity.value = cfg.dustOpacity;
+      dustMaterial.uniforms.uColor.value.set(cfg.dustColor);
+    }
+  }
+
+  function advanceToNextImage(targetIdx) {
+    if (imageQueue.length === 0) return;
+    if (typeof targetIdx === 'number') {
+      activeIndex = ((targetIdx % imageQueue.length) + imageQueue.length) % imageQueue.length;
+    } else {
+      activeIndex = nextIndex % imageQueue.length;
+    }
+    queueFinished = false;
+    nextIndex = imageQueue.length > 1 ? (activeIndex + 1) % imageQueue.length : activeIndex;
+    phaseClock = 0;
+    rebuildParticleGeometry();
+    renderThumbnails();
+  }
+
+  function replayAnimation() {
+    gestureParticleActive = false;
+    targetGestureDisperseBoost = 0;
+    targetHandFlowOffset.set(0, 0);
+    queueFinished = false;
+    if (imageQueue.length > 0) {
+      const needRebuild = activeIndex !== 0;
+      activeIndex = 0;
+      nextIndex = imageQueue.length > 1 ? 1 : 0;
+      if (needRebuild) {
+        rebuildParticleGeometry();
+        renderThumbnails();
+      }
+    }
+    phaseClock = 0;
+    cfg.isPlaying = true;
+    syncUIFromConfig();
+    saveConfigSilent();
+  }
+
+  function easeInOutSine(t) {
+    return -(Math.cos(Math.PI * t) - 1) / 2;
+  }
+
+  function applyScrubberRatio(ratio) {
+    const r = Math.max(0, Math.min(1, ratio));
+    const hold = Math.max(0.4, cfg.holdDuration);
+    const trans = Math.max(1.2, cfg.transitionDuration);
+    queueFinished = false;
+    phaseClock = r * (hold + trans);
+    updateTimeline(0);
+  }
+
+  function updateTimeline(dt) {
+    const hold = Math.max(0.4, cfg.holdDuration);
+    const trans = Math.max(1.2, cfg.transitionDuration);
+    const cycleTotal = hold + trans;
+
+    if (queueFinished && !cfg.loop && !isScrubbing) {
+      const effDisperseDone = gestureParticleActive
+        ? Math.max(0, Math.min(1.0, gestureDisperseBoost))
+        : 0.0;
+      if (mainMaterial) {
+        mainMaterial.uniforms.uDisperse.value = effDisperseDone;
+        mainMaterial.uniforms.uMorph.value = 0.0;
+      }
+      phaseLabelEl.textContent = '播放完成';
+      setScrubberVisual(1);
+      return;
+    }
+
+    if (cfg.isPlaying && !isScrubbing && dt > 0) {
+      phaseClock += dt;
+    }
+
+    if (phaseClock >= cycleTotal) {
+      if (!isScrubbing && cfg.mode === 'morph_wave' && imageQueue.length > 1) {
+        const landedIdx = nextIndex;
+        const reachedFinal = !cfg.loop && (landedIdx === imageQueue.length - 1);
+        activeIndex = landedIdx;
+        nextIndex = (activeIndex + 1) % imageQueue.length;
+        rebuildParticleGeometry();
+        renderThumbnails();
+        if (reachedFinal) {
+          queueFinished = true;
+          phaseClock = 0;
+        } else {
+          phaseClock = phaseClock % cycleTotal;
+        }
+      } else if (cfg.loop && !isScrubbing) {
+        phaseClock = phaseClock % cycleTotal;
+      } else {
+        phaseClock = cycleTotal;
+      }
+    }
+
+    let disperseVal = 0.0;
+    let morphVal = 0.0;
+    const cycleRatio = Math.max(0, Math.min(1, phaseClock / cycleTotal));
+
+    if (phaseClock < hold) {
+      phaseLabelEl.textContent = '凝形展示';
+    } else {
+      const t = Math.min(1.0, (phaseClock - hold) / trans);
+      disperseVal = Math.pow(Math.sin(t * Math.PI), 1.15);
+      morphVal = (cfg.mode === 'morph_wave' && imageQueue.length > 1) ? easeInOutSine(t) : 0.0;
+      phaseLabelEl.textContent = t < 0.5 ? '浪涌散逸' : (cfg.mode === 'morph_wave' && imageQueue.length > 1 ? '星辉化形' : '星辉重聚');
+    }
+
+    const effDisperse = gestureParticleActive
+      ? Math.max(0, Math.min(1.0, Math.max(disperseVal, gestureDisperseBoost)))
+      : Math.max(0, Math.min(1.0, disperseVal + gestureDisperseBoost));
+    if (mainMaterial) {
+      mainMaterial.uniforms.uDisperse.value = effDisperse;
+      mainMaterial.uniforms.uMorph.value = morphVal;
+    }
+
+    setScrubberVisual(cycleRatio);
+  }
+
+  // =========================================================================
+  // 7. CONTROL PANEL BUILDER
+  // =========================================================================
+  const sliderBindings = new Map();
+  let heavyResampleTimer = null;
+  let heavyDustTimer = null;
+
+  function scheduleHeavyAction(heavy, immediate) {
+    if (heavy === 'resample') {
+      clearTimeout(heavyResampleTimer);
+      if (immediate) resampleAllImages();
+      else heavyResampleTimer = setTimeout(resampleAllImages, 90);
+    } else if (heavy === 'dust') {
+      clearTimeout(heavyDustTimer);
+      if (immediate) rebuildDustGeometry();
+      else heavyDustTimer = setTimeout(rebuildDustGeometry, 70);
+    }
+  }
+
+  function addSliderGroup(containerId, specs) {
+    const host = document.getElementById(containerId);
+    specs.forEach((s) => {
+      const row = document.createElement('div');
+      row.className = 'ctrl-row';
+
+      const top = document.createElement('div');
+      top.className = 'ctrl-top';
+
+      const label = document.createElement('span');
+      label.className = 'ctrl-label';
+      label.textContent = s.label;
+
+      const right = document.createElement('div');
+      right.className = 'ctrl-right';
+
+      const num = document.createElement('input');
+      num.type = 'number';
+      num.className = 'num-input';
+      num.min = s.min;
+      num.max = s.max;
+      num.step = s.step;
+      num.value = cfg[s.key];
+
+      const resetBtn = document.createElement('button');
+      resetBtn.type = 'button';
+      resetBtn.className = 'reset-mini';
+      resetBtn.textContent = '↺';
+      resetBtn.title = `重置 ${s.label}`;
+
+      right.appendChild(num);
+      right.appendChild(resetBtn);
+      top.appendChild(label);
+      top.appendChild(right);
+
+      const range = document.createElement('input');
+      range.type = 'range';
+      range.min = s.min;
+      range.max = s.max;
+      range.step = s.step;
+      range.value = cfg[s.key];
+
+      row.appendChild(top);
+      row.appendChild(range);
+      host.appendChild(row);
+
+      const applyVal = (raw, immediateHeavy, syncNumText = true) => {
+        let v = parseFloat(raw);
+        if (!Number.isFinite(v)) v = DEFAULTS[s.key];
+        v = Math.max(s.min, Math.min(s.max, v));
+        if (s.integer) v = Math.round(v);
+        cfg[s.key] = v;
+        range.value = v;
+        if (syncNumText) num.value = v;
+        syncUniforms();
+        if (s.heavy) scheduleHeavyAction(s.heavy, immediateHeavy);
+        saveConfigSilent();
+      };
+
+      range.addEventListener('input', () => applyVal(range.value, false, true));
+      range.addEventListener('change', () => applyVal(range.value, true, true));
+      num.addEventListener('input', () => {
+        const parsed = parseFloat(num.value);
+        if (Number.isFinite(parsed)) {
+          applyVal(parsed, false, false);
+        }
+      });
+      num.addEventListener('change', () => applyVal(num.value, true, true));
+      resetBtn.addEventListener('click', () => applyVal(DEFAULTS[s.key], true, true));
+
+      sliderBindings.set(s.key, { range, num, spec: s });
+    });
+  }
+
+  function buildAllControls() {
+    addSliderGroup('ctrl-sampling', SLIDER_SPECS.sampling);
+    addSliderGroup('ctrl-animation', SLIDER_SPECS.animation);
+    addSliderGroup('ctrl-l1', SLIDER_SPECS.l1);
+    addSliderGroup('ctrl-l2', SLIDER_SPECS.l2);
+  }
+
+  function syncUIFromConfig() {
+    sliderBindings.forEach(({ range, num }, key) => {
+      range.value = cfg[key];
+      num.value = cfg[key];
+    });
+
+    document.getElementById('chk-remove-dark').checked = !!cfg.removeDarkBg;
+
+    document.body.classList.toggle('panel-open', !!cfg.panelOpen);
+
+    const guideCard = document.getElementById('gesture-guide-card');
+    const collapseBtn = document.getElementById('btn-gesture-collapse');
+    guideCard.classList.toggle('collapsed', !!cfg.gestureGuideCollapsed);
+    collapseBtn.textContent = cfg.gestureGuideCollapsed ? '展开' : '收起';
+    const chkCursors = document.getElementById('chk-finger-cursors');
+    if (chkCursors) chkCursors.checked = !!cfg.showFingerCursors;
+
+    document.querySelectorAll('.tab-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.tab === cfg.activeTab);
+    });
+    document.querySelectorAll('.tab-pane').forEach((pane) => {
+      pane.classList.toggle('active', pane.id === cfg.activeTab);
+    });
+
+    document.querySelectorAll('#mode-chips .chip-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.mode === cfg.mode);
+    });
+
+    COLOR_KEYS.forEach((k) => {
+      const inp = document.getElementById('clr-' + k);
+      const hex = document.getElementById('hex-' + k);
+      if (inp) inp.value = cfg[k];
+      if (hex) hex.textContent = cfg[k];
+    });
+
+    const playBtn = document.getElementById('btn-play');
+    playBtn.textContent = cfg.isPlaying ? '暂停' : '继续';
+
+    const loopBtn = document.getElementById('btn-loop');
+    loopBtn.textContent = cfg.loop ? '循环:开' : '循环:关';
+    loopBtn.classList.toggle('active', cfg.loop);
+  }
+
+  // =========================================================================
+  // 8. THUMBNAIL QUEUE & PNG FILE UPLOAD
+  // =========================================================================
+  function renderThumbnails() {
+    const grid = document.getElementById('thumb-grid');
+    const lbl = document.getElementById('queue-count-label');
+    lbl.textContent = `${imageQueue.length} 项素材`;
+    grid.innerHTML = '';
+
+    imageQueue.forEach((item, idx) => {
+      const card = document.createElement('div');
+      card.className = 'thumb-item' + (idx === activeIndex ? ' active' : '');
+      card.title = `点击切换到：${item.name}`;
+
+      const img = document.createElement('img');
+      img.src = item.dataUrl;
+      img.alt = item.name;
+
+      const name = document.createElement('div');
+      name.className = 'thumb-name';
+      name.textContent = item.name;
+
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'thumb-del';
+      del.textContent = '×';
+      del.title = '移除素材';
+      del.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const removed = imageQueue.splice(idx, 1)[0];
+        disposeQueueItem(removed);
+        if (activeIndex >= imageQueue.length) activeIndex = Math.max(0, imageQueue.length - 1);
+        nextIndex = imageQueue.length > 1 ? (activeIndex + 1) % imageQueue.length : activeIndex;
+        rebuildParticleGeometry();
+        renderThumbnails();
+        showToast(`已移除 ${item.name}`);
+      });
+
+      card.addEventListener('click', () => {
+        advanceToNextImage(idx);
+        showToast(`已切换至：${item.name}`);
+      });
+
+      card.appendChild(img);
+      if (item.kind === 'glb') {
+        const badge = document.createElement('div');
+        badge.className = 'thumb-badge';
+        badge.textContent = '3D';
+        card.appendChild(badge);
+      }
+      card.appendChild(name);
+      card.appendChild(del);
+      grid.appendChild(card);
+    });
+  }
+
+  function isSupportedImageFile(file) {
+    if (!file) return false;
+    if (file.type && file.type.startsWith('image/')) return true;
+    return /\.(png|webp|jpe?g|gif|bmp)$/i.test(file.name || '');
+  }
+
+  function isSupportedGlbFile(file) {
+    if (!file) return false;
+    return /\.(glb|gltf)$/i.test(file.name || '');
+  }
+
+  function handleUploadedFiles(fileList) {
+    const files = Array.from(fileList || []).filter((f) => isSupportedImageFile(f) || isSupportedGlbFile(f));
+    if (files.length === 0) {
+      showToast('请选择 PNG / WebP / JPG 图片或 GLB / GLTF 模型');
+      return;
+    }
+
+    const orderedResults = new Array(files.length);
+    let settled = 0;
+    let failed = 0;
+
+    const finalizeBatch = () => {
+      const validItems = orderedResults.filter(Boolean);
+      if (validItems.length === 0) {
+        showToast('素材解析失败，请检查文件是否损坏');
+        return;
+      }
+      const startIdx = imageQueue.length;
+      validItems.forEach((item) => imageQueue.push(item));
+      activeIndex = startIdx;
+      nextIndex = imageQueue.length > 1 ? (activeIndex + 1) % imageQueue.length : activeIndex;
+      queueFinished = false;
+      phaseClock = 0;
+      rebuildParticleGeometry();
+      renderThumbnails();
+      showToast(
+        failed > 0
+          ? `已导入 ${validItems.length} 项素材（${failed} 项解析失败）`
+          : `已导入 ${validItems.length} 项素材并生成粒子`
+      );
+    };
+
+    files.forEach((file, idx) => {
+      const cleanName = file.name.replace(/\.[^.]+$/, '');
+      if (isSupportedGlbFile(file)) {
+        const reader = new FileReader();
+        reader.onerror = () => {
+          failed++;
+          settled++;
+          if (settled === files.length) finalizeBatch();
+        };
+        reader.onload = (ev) => {
+          try {
+            const loader = getGltfLoader();
+            loader.parse(
+              ev.target.result,
+              '',
+              (gltf) => {
+                try {
+                  const glbScene = gltf.scene || (gltf.scenes && gltf.scenes[0]);
+                  if (!glbScene) throw new Error('模型无有效网格');
+                  const sampled = sampleGlbToPointCloud(glbScene, cfg.maxParticles);
+                  const thumbUrl = renderPointCloudThumbnail(sampled.pts);
+                  orderedResults[idx] = {
+                    id: uidCounter++,
+                    kind: 'glb',
+                    name: cleanName,
+                    dataUrl: thumbUrl,
+                    sourceEl: null,
+                    glbScene,
+                    sampled
+                  };
+                } catch (e) {
+                  failed++;
+                }
+                settled++;
+                if (settled === files.length) finalizeBatch();
+              },
+              () => {
+                failed++;
+                settled++;
+                if (settled === files.length) finalizeBatch();
+              }
+            );
+          } catch (e) {
+            failed++;
+            settled++;
+            if (settled === files.length) finalizeBatch();
+          }
+        };
+        reader.readAsArrayBuffer(file);
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onerror = () => {
+        failed++;
+        settled++;
+        if (settled === files.length) finalizeBatch();
+      };
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onerror = () => {
+          failed++;
+          settled++;
+          if (settled === files.length) finalizeBatch();
+        };
+        img.onload = () => {
+          const sampled = sampleImageToPointCloud(img, cfg.maxParticles, cfg.removeDarkBg);
+          orderedResults[idx] = {
+            id: uidCounter++,
+            kind: 'image',
+            name: cleanName,
+            dataUrl: ev.target.result,
+            sourceEl: img,
+            glbScene: null,
+            sampled
+          };
+          settled++;
+          if (settled === files.length) finalizeBatch();
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  // =========================================================================
+  // 9. AIR-GESTURE INTERACTION ENGINE (PARTICLE-IMMERSIVE + 5-FINGER RIPPLE)
+  // =========================================================================
+  const toggleCamBtn = document.getElementById('toggle-cam-btn');
+  const videoElement = document.getElementById('webcam-video');
+  const handCanvas = document.getElementById('hand-canvas');
+  const canvasCtx = handCanvas.getContext('2d');
+
+  let cameraState = 'idle';
+  let isCameraActive = false;
+  let activeCameraSession = null;
+  let cameraSessionId = 0;
+
+  // Five-finger ripple state (tracks all 5 fingertips: thumb, index, middle, ring, pinky)
+  const fingerTracker = Array.from({ length: 5 }, (_, idx) => ({
+    targetLocal: new THREE.Vector3(0, 0, 0),
+    pos: new THREE.Vector3(0, 0, 0),
+    prevPos: new THREE.Vector3(0, 0, 0),
+    vel: new THREE.Vector2(0, 0),
+    energy: 0,
+    presence: 0,
+    active: false,
+    phase: idx * 1.2566,
+    lastRelX: null,
+    lastRelY: null
+  }));
+  const _fingerRaycaster = new THREE.Raycaster();
+  const _fingerNdc = new THREE.Vector2();
+  const _patternPlane = new THREE.Plane();
+  const _planeNormal = new THREE.Vector3();
+  const _planePoint = new THREE.Vector3();
+  const _hitWorld = new THREE.Vector3();
+  const _hitLocal = new THREE.Vector3();
+
+  function clearFiveFingerTargets() {
+    for (let i = 0; i < 5; i++) {
+      fingerTracker[i].active = false;
+      fingerTracker[i].lastRelX = null;
+      fingerTracker[i].lastRelY = null;
+    }
+  }
+
+  function projectNormalizedToPatternLocal(lmX, lmY, outLocal) {
+    // Mirror X to match selfie camera & handCanvas scaleX(-1)
+    _fingerNdc.set((1.0 - lmX) * 2.0 - 1.0, -(lmY * 2.0 - 1.0));
+    _fingerRaycaster.setFromCamera(_fingerNdc, camera);
+    patternGroup.updateMatrixWorld();
+    _planeNormal.set(0, 0, 1).applyQuaternion(patternGroup.quaternion).normalize();
+    _planePoint.setFromMatrixPosition(patternGroup.matrixWorld);
+    _patternPlane.setFromNormalAndCoplanarPoint(_planeNormal, _planePoint);
+    if (_fingerRaycaster.ray.intersectPlane(_patternPlane, _hitWorld)) {
+      outLocal.copy(_hitWorld);
+      patternGroup.worldToLocal(outLocal);
+      return true;
+    }
+    return false;
+  }
+
+  function updateFiveFingerPhysics(dt) {
+    const isBounceMode = isCameraActive && cameraState === 'running';
+    const posLerp = 1 - Math.exp(-dt * 18.0);
+    const velLerp = 1 - Math.exp(-dt * 12.0);
+    const energyDecay = Math.exp(-dt * 3.8);
+    let anyVisible = false;
+
+    for (let i = 0; i < 5; i++) {
+      const f = fingerTracker[i];
+      const goalPresence = (isBounceMode && f.active) ? 1.0 : 0.0;
+      f.presence += (goalPresence - f.presence) * (1 - Math.exp(-dt * 11.0));
+      if (f.presence < 0.004) f.presence = 0;
+
+      if (isBounceMode && f.active) {
+        if (f.presence < 0.12) {
+          f.pos.copy(f.targetLocal);
+          f.prevPos.copy(f.targetLocal);
+        } else {
+          f.prevPos.copy(f.pos);
+          f.pos.lerp(f.targetLocal, posLerp);
+        }
+        const safeDt = Math.max(0.008, dt);
+        const vx = (f.pos.x - f.prevPos.x) / safeDt;
+        const vy = (f.pos.y - f.prevPos.y) / safeDt;
+        const clampedVx = Math.max(-3.6, Math.min(3.6, vx * 0.42));
+        const clampedVy = Math.max(-3.6, Math.min(3.6, vy * 0.42));
+        f.vel.x += (clampedVx - f.vel.x) * (1 - Math.exp(-dt * 9.5));
+        f.vel.y += (clampedVy - f.vel.y) * (1 - Math.exp(-dt * 9.5));
+        const speed = Math.hypot(vx, vy);
+        const impulse = Math.min(1.6, speed * 0.14);
+        f.energy = Math.max(f.energy * energyDecay, impulse);
+      } else {
+        f.vel.multiplyScalar(Math.exp(-dt * 8.0));
+        f.energy *= energyDecay;
+        if (f.energy < 0.005) f.energy = 0;
+      }
+
+      if (mainMaterial) {
+        mainMaterial.uniforms.uFingerPos.value[i].set(f.pos.x, f.pos.y, f.pos.z, f.presence);
+        mainMaterial.uniforms.uFingerVel.value[i].set(f.vel.x, f.vel.y, f.energy, f.phase);
+      }
+
+      fingerCursorPositions[i * 3] = f.pos.x;
+      fingerCursorPositions[i * 3 + 1] = f.pos.y;
+      fingerCursorPositions[i * 3 + 2] = 0.08;
+      fingerCursorEnergies[i] = f.energy;
+      fingerCursorPresence[i] = f.presence;
+      if (f.presence > 0.02) anyVisible = true;
+    }
+
+    fingerCursorGeo.attributes.position.needsUpdate = true;
+    fingerCursorGeo.attributes.aEnergy.needsUpdate = true;
+    fingerCursorGeo.attributes.aPresence.needsUpdate = true;
+    fingerCursorPoints.visible = isBounceMode && cfg.showFingerCursors && anyVisible;
+  }
+
+  function setActiveGestureGuide(key) {
+    document.querySelectorAll('#gesture-guide-card .gesture-item').forEach((el) => {
+      el.classList.toggle('active', !!key && el.dataset.gesture === key);
+    });
+  }
+
+  function updateCameraButton() {
+    const busy = cameraState === 'starting' || cameraState === 'stopping';
+    toggleCamBtn.disabled = busy;
+    toggleCamBtn.textContent = cameraState === 'starting' ? '启动中...'
+      : cameraState === 'stopping' ? '关闭中...'
+      : isCameraActive ? '关闭摄像头' : '启动摄像头';
+  }
+
+  function getDistance(p1, p2) {
+    return Math.hypot(p1.x - p2.x, p1.y - p2.y);
+  }
+
+  function isFingerExtended(landmarks, tipIdx, pipIdx) {
+    const wrist = landmarks[0];
+    return getDistance(landmarks[tipIdx], wrist) > getDistance(landmarks[pipIdx], wrist) * 1.14;
+  }
+
+  let chargeProgress = 0; // 0..1 for golden ring on handCanvas
+
+  function drawHandConnections(landmarks, highlightFiveTips = false) {
+    canvasCtx.clearRect(0, 0, handCanvas.width, handCanvas.height);
+    canvasCtx.strokeStyle = 'rgba(228, 184, 101, 0.78)';
+    canvasCtx.lineWidth = 2;
+    canvasCtx.fillStyle = '#ffeed0';
+
+    const connections = [
+      [0, 1], [1, 2], [2, 3], [3, 4],
+      [0, 5], [5, 6], [6, 7], [7, 8],
+      [5, 9], [9, 10], [10, 11], [11, 12],
+      [9, 13], [13, 14], [14, 15], [15, 16],
+      [13, 17], [17, 18], [18, 19], [19, 20], [0, 17]
+    ];
+
+    connections.forEach(([i, j]) => {
+      const p1 = landmarks[i];
+      const p2 = landmarks[j];
+      canvasCtx.beginPath();
+      canvasCtx.moveTo(p1.x * handCanvas.width, p1.y * handCanvas.height);
+      canvasCtx.lineTo(p2.x * handCanvas.width, p2.y * handCanvas.height);
+      canvasCtx.stroke();
+    });
+
+    landmarks.forEach((p, idx) => {
+      const tipSlot = FINGER_TIP_INDICES.indexOf(idx);
+      const px = p.x * handCanvas.width;
+      const py = p.y * handCanvas.height;
+      canvasCtx.beginPath();
+      canvasCtx.arc(px, py, tipSlot >= 0 && highlightFiveTips ? 4.2 : 2.8, 0, 2 * Math.PI);
+      canvasCtx.fillStyle = tipSlot >= 0 && highlightFiveTips ? '#fff4d2' : '#ffeed0';
+      canvasCtx.fill();
+
+      if (highlightFiveTips && tipSlot >= 0) {
+        const eng = fingerTracker[tipSlot].energy;
+        const ringR = 6.5 + Math.min(11, eng * 6.5);
+        canvasCtx.beginPath();
+        canvasCtx.arc(px, py, ringR, 0, 2 * Math.PI);
+        canvasCtx.strokeStyle = `rgba(246, 208, 122, ${Math.min(0.95, 0.35 + eng * 0.45)})`;
+        canvasCtx.lineWidth = 1.8;
+        canvasCtx.stroke();
+      }
+    });
+
+    // Golden charge progress ring in top-left of mirrored canvas (displays top-right to user)
+    if (chargeProgress > 0.02) {
+      const cx = 28;
+      const cy = 28;
+      const r = 13;
+      canvasCtx.beginPath();
+      canvasCtx.arc(cx, cy, r, 0, 2 * Math.PI);
+      canvasCtx.strokeStyle = 'rgba(228, 184, 101, 0.25)';
+      canvasCtx.lineWidth = 3;
+      canvasCtx.stroke();
+
+      canvasCtx.beginPath();
+      canvasCtx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.min(1, chargeProgress) * Math.PI * 2);
+      canvasCtx.strokeStyle = '#f8d88a';
+      canvasCtx.lineWidth = 3;
+      canvasCtx.stroke();
+    }
+  }
+
+  function createStableGesture() {
+    let rotateLast = -Infinity;
+    let rotating = false;
+    return {
+      reset() {
+        rotateLast = -Infinity;
+        rotating = false;
+      },
+      step(m, now) {
+        if (m.rotateStart || (rotating && m.rotateContinue)) {
+          rotating = true;
+          rotateLast = now;
+          return { type: 'rotate' };
+        }
+        if (rotating && now - rotateLast <= 180) return { type: 'rotate-gap' };
+        rotating = false;
+        return { type: 'none' };
+      }
+    };
+  }
+
+  const stableGesture = createStableGesture();
+  let lastHandPos = null;
+  let fistHoldStartTime = null;
+  let fistResetTriggered = false;
+  let pointLeftStartTime = null;
+  let pointRightStartTime = null;
+  let isPointLeftLocked = false;
+  let isPointRightLocked = false;
+  let isRotatingActive = false;
+  let lastLandmarkTime = -Infinity;
+  let lastInferenceTime = 0;
+
+  function resetGestureState() {
+    stableGesture.reset();
+    lastHandPos = null;
+    fistHoldStartTime = null;
+    fistResetTriggered = false;
+    pointLeftStartTime = null;
+    pointRightStartTime = null;
+    isPointLeftLocked = false;
+    isPointRightLocked = false;
+    isRotatingActive = false;
+    chargeProgress = 0;
+    clearFiveFingerTargets();
+    setActiveGestureGuide(null);
+    canvasCtx.clearRect(0, 0, handCanvas.width, handCanvas.height);
+  }
+
+  function updateFiveFingerTargets(landmarks, palmSize) {
+    const wrist = landmarks[0];
+    let activeFingers = 0;
+    let totalWiggle = 0;
+
+    for (let i = 0; i < 5; i++) {
+      const tip = landmarks[FINGER_TIP_INDICES[i]];
+      const f = fingerTracker[i];
+      if (projectNormalizedToPatternLocal(tip.x, tip.y, _hitLocal)) {
+        f.targetLocal.copy(_hitLocal);
+        f.active = true;
+        activeFingers++;
+      }
+      // Track per-finger wiggle relative to wrist so moving all 5 fingers pumps ripple energy
+      const relX = (tip.x - wrist.x) / palmSize;
+      const relY = (tip.y - wrist.y) / palmSize;
+      if (f.lastRelX !== null) {
+        const wiggle = Math.hypot(relX - f.lastRelX, relY - f.lastRelY);
+        if (wiggle > 0.012) {
+          const boost = Math.min(2.3, wiggle * 6.8);
+          f.energy = Math.max(f.energy, boost);
+          totalWiggle += boost;
+        }
+      }
+      f.lastRelX = relX;
+      f.lastRelY = relY;
+    }
+    return { activeFingers, totalWiggle };
+  }
+
+  function onHandResults(results) {
+    if (!isCameraActive || cameraState !== 'running') return;
+    if (!results.multiHandLandmarks || results.multiHandLandmarks.length === 0) {
+      lastHandPos = null;
+      if (performance.now() - lastLandmarkTime < 180) return;
+      resetGestureState();
+      return;
+    }
+
+    const now = performance.now();
+    lastLandmarkTime = now;
+    const landmarks = results.multiHandLandmarks[0];
+    chargeProgress = 0;
+
+    const wrist = landmarks[0];
+    const thumbTip = landmarks[4];
+    const indexTip = landmarks[8];
+    const indexMcp = landmarks[5];
+    const middleTip = landmarks[12];
+    const middleMcp = landmarks[9];
+    const ringTip = landmarks[16];
+    const pinkyTip = landmarks[20];
+
+    const palmSize = Math.max(0.03, getDistance(wrist, middleMcp), getDistance(landmarks[5], landmarks[17]));
+    const extendedRatio = (tip, pip) => getDistance(landmarks[tip], wrist) / Math.max(0.001, getDistance(landmarks[pip], wrist));
+
+    const indexExt = isFingerExtended(landmarks, 8, 6);
+    const middleExt = isFingerExtended(landmarks, 12, 10);
+    const ringExt = isFingerExtended(landmarks, 16, 14);
+    const pinkyExt = isFingerExtended(landmarks, 20, 18);
+    const thumbExt = (getDistance(thumbTip, wrist) > getDistance(landmarks[2], wrist) * 1.18) &&
+                     (getDistance(thumbTip, landmarks[5]) / palmSize > 0.52);
+
+    const currentCenter = {
+      x: (wrist.x + middleMcp.x) * 0.5,
+      y: (wrist.y + middleMcp.y) * 0.5
+    };
+
+    const pinch = getDistance(thumbTip, indexTip) / palmSize;
+    const paired = getDistance(indexTip, middleTip) / palmSize;
+    const twoStrong = extendedRatio(8, 6) > 1.12 && extendedRatio(12, 10) > 1.12;
+    const twoRelaxed = extendedRatio(8, 6) > 1.03 && extendedRatio(12, 10) > 1.03;
+    const othersFolded = !(ringExt && pinkyExt);
+
+    const action = stableGesture.step({
+      rotateStart: twoStrong && othersFolded && paired < 0.65 && pinch > 0.42,
+      rotateContinue: twoRelaxed && othersFolded && paired < 0.90 && pinch > 0.36
+    }, now);
+
+    // 1. Two Fingers -> Rotate Y + Gentle Tilt X (preserves current particle/solid state)
+    if (action.type === 'rotate' || action.type === 'rotate-gap') {
+      clearFiveFingerTargets();
+      setActiveGestureGuide('rotate');
+      isRotatingActive = true;
+      if (action.type === 'rotate' && lastHandPos) {
+        const deltaX = -(currentCenter.x - lastHandPos.x);
+        const deltaY = currentCenter.y - lastHandPos.y;
+        if (Math.abs(deltaX) > 0.0012 && Math.abs(deltaX) < 0.10) {
+          targetPatternRotY = Math.max(-1.25, Math.min(1.25, targetPatternRotY + Math.max(-0.04, Math.min(0.04, deltaX)) * 4.6));
+        }
+        if (Math.abs(deltaY) > 0.0015 && Math.abs(deltaY) < 0.10) {
+          targetPatternRotX = Math.max(-0.55, Math.min(0.55, targetPatternRotX + Math.max(-0.03, Math.min(0.03, deltaY)) * 2.8));
+        }
+      }
+      lastHandPos = action.type === 'rotate' ? currentCenter : null;
+      fistHoldStartTime = null;
+      fistResetTriggered = false;
+      pointLeftStartTime = null;
+      pointRightStartTime = null;
+      drawHandConnections(landmarks, false);
+      return;
+    }
+    if (isRotatingActive) {
+      lastHandPos = null;
+      isRotatingActive = false;
+    }
+
+    // 2. Normalized Index Pointing Left / Right -> Switch PNG (or single-image wave)
+    const vIndexX = -(indexTip.x - indexMcp.x) / palmSize;
+    const vIndexY = (indexTip.y - indexMcp.y) / palmSize;
+    const isOnlyIndexExtended = indexExt && !middleExt && !ringExt && !pinkyExt;
+    const isPointingLeft = isOnlyIndexExtended && (vIndexX < -0.52) && (Math.abs(vIndexX) > Math.abs(vIndexY) * 1.18);
+    const isPointingRight = isOnlyIndexExtended && (vIndexX > 0.52) && (Math.abs(vIndexX) > Math.abs(vIndexY) * 1.18);
+
+    if (isPointingLeft) {
+      clearFiveFingerTargets();
+      setActiveGestureGuide('lr');
+      pointRightStartTime = null;
+      if (isPointLeftLocked) {
+        drawHandConnections(landmarks, false);
+        return;
+      }
+      if (!pointLeftStartTime) pointLeftStartTime = now;
+      const hold = now - pointLeftStartTime;
+      chargeProgress = Math.min(1, hold / 380);
+      if (hold >= 380) {
+        if (imageQueue.length > 1) {
+          advanceToNextImage(activeIndex - 1);
+          showToast(`手势切换：${imageQueue[activeIndex].name}`);
+        } else {
+          replayAnimation();
+          showToast('单图模式 · 已触发 3D 浪涌');
+        }
+        isPointLeftLocked = true;
+        pointLeftStartTime = null;
+      }
+      lastHandPos = null;
+      drawHandConnections(landmarks, false);
+      return;
+    } else {
+      pointLeftStartTime = null;
+      isPointLeftLocked = false;
+    }
+
+    if (isPointingRight) {
+      clearFiveFingerTargets();
+      setActiveGestureGuide('lr');
+      pointLeftStartTime = null;
+      if (isPointRightLocked) {
+        drawHandConnections(landmarks, false);
+        return;
+      }
+      if (!pointRightStartTime) pointRightStartTime = now;
+      const hold = now - pointRightStartTime;
+      chargeProgress = Math.min(1, hold / 380);
+      if (hold >= 380) {
+        if (imageQueue.length > 1) {
+          advanceToNextImage(activeIndex + 1);
+          showToast(`手势切换：${imageQueue[activeIndex].name}`);
+        } else {
+          replayAnimation();
+          showToast('单图模式 · 已触发 3D 浪涌');
+        }
+        isPointRightLocked = true;
+        pointRightStartTime = null;
+      }
+      lastHandPos = null;
+      drawHandConnections(landmarks, false);
+      return;
+    } else {
+      pointRightStartTime = null;
+      isPointRightLocked = false;
+    }
+
+    // 3. Fist (palmSize-normalized): Restore dispersed particles back into crisp PNG; hold 0.8s also resets camera
+    const isFist = !indexExt && !middleExt && !ringExt && !pinkyExt &&
+      [indexTip, middleTip, ringTip, pinkyTip].every((tip) => getDistance(tip, wrist) / palmSize < 1.28);
+    if (isFist) {
+      clearFiveFingerTargets();
+      const wasParticle = gestureParticleActive;
+      gestureParticleActive = false;
+      targetGestureDisperseBoost = 0;
+      targetHandFlowOffset.set(0, 0);
+      setActiveGestureGuide('fist');
+      if (wasParticle) {
+        showToast('手势控制：握拳复原花纹');
+      }
+      if (!fistHoldStartTime) fistHoldStartTime = now;
+      const holdDuration = now - fistHoldStartTime;
+      if (!fistResetTriggered) {
+        chargeProgress = Math.min(1, holdDuration / 800);
+        if (holdDuration >= 800) {
+          resetCamera(true);
+          showToast('手势控制：视角已复位');
+          fistResetTriggered = true;
+          chargeProgress = 0;
+        }
+      } else {
+      }
+      lastHandPos = null;
+      drawHandConnections(landmarks, false);
+      return;
+    } else {
+      fistHoldStartTime = null;
+      fistResetTriggered = false;
+    }
+
+    // 4. Open Hand / Five-Finger Latch: Disperse into flowing particles & follow finger direction until Fist restores!
+    const extendedCount = (indexExt ? 1 : 0) + (middleExt ? 1 : 0) + (ringExt ? 1 : 0) + (pinkyExt ? 1 : 0) + (thumbExt ? 1 : 0);
+    if (extendedCount >= 3) {
+      setActiveGestureGuide('open');
+      if (!gestureParticleActive) {
+        gestureParticleActive = true;
+        showToast('五指化形 · 粒子随指流动（握拳复原）');
+      }
+      // Enter the exact full transition particle-wave state (~0.92) and keep flowing until fist restores
+      targetGestureDisperseBoost = 0.92;
+      const { totalWiggle } = updateFiveFingerTargets(landmarks, palmSize);
+
+      // Five-finger wiggle gently accelerates the continuous silk-wave flow field
+      if (totalWiggle > 0.10) {
+        waveFlowBoostVel = Math.min(0.85, Math.max(waveFlowBoostVel, 0.16 + totalWiggle * 0.34));
+      }
+
+      // Hand movement smoothly steers the 3D simplex wave drift & calm planar glide
+      if (lastHandPos) {
+        const dx = -(currentCenter.x - lastHandPos.x);
+        const dy = -(currentCenter.y - lastHandPos.y);
+        if (Math.abs(dx) < 0.14 && Math.abs(dy) < 0.14) {
+          waveFlowVec.x += dx * 0.95;
+          waveFlowVec.y += dy * 0.95;
+          targetHandFlowOffset.x = Math.max(-1.2, Math.min(1.2, targetHandFlowOffset.x + dx * 3.2));
+          targetHandFlowOffset.y = Math.max(-1.0, Math.min(1.0, targetHandFlowOffset.y + dy * 3.2));
+          const handMove = Math.hypot(dx, dy);
+          if (handMove > 0.005) {
+            waveFlowBoostVel = Math.min(0.85, Math.max(waveFlowBoostVel, handMove * 16.0));
+          }
+        }
+      }
+
+      lastHandPos = currentCenter;
+      drawHandConnections(landmarks, true);
+      return;
+    }
+
+    clearFiveFingerTargets();
+    setActiveGestureGuide(null);
+    lastHandPos = currentCenter;
+    drawHandConnections(landmarks, false);
+  }
+
+  function isCurrentCameraSession(session) {
+    return activeCameraSession === session && session.id === cameraSessionId;
+  }
+
+  function showCameraPreview(visible) {
+    videoElement.style.display = 'none';
+    handCanvas.style.display = visible ? 'block' : 'none';
+  }
+
+  function stopVideoTracks(session) {
+    const streams = new Set([session.stream, videoElement.srcObject]);
+    streams.forEach((stream) => {
+      if (stream && typeof stream.getTracks === 'function') {
+        stream.getTracks().forEach((track) => {
+          try { track.stop(); } catch (_) {}
+        });
+      }
+    });
+    try { videoElement.pause(); } catch (_) {}
+    videoElement.srcObject = null;
+  }
+
+  async function closeCameraSession(session) {
+    if (session.startPromise) await session.startPromise.catch(() => {});
+    stopVideoTracks(session);
+    if (session.framePromise) await session.framePromise.catch(() => {});
+    if (session.hands) {
+      try { await session.hands.close(); } catch (_) {}
+    }
+  }
+
+  async function stopCamera(status = 'idle', expectedSession = activeCameraSession) {
+    if (!expectedSession || activeCameraSession !== expectedSession) return;
+    if (expectedSession.stopPromise) return expectedSession.stopPromise;
+
+    cameraState = 'stopping';
+    isCameraActive = false;
+    cameraSessionId++;
+    if (expectedSession.frameHandle !== null) {
+      cancelAnimationFrame(expectedSession.frameHandle);
+      expectedSession.frameHandle = null;
+    }
+    gestureParticleActive = false;
+    targetGestureDisperseBoost = 0;
+    targetHandFlowOffset.set(0, 0);
+    resetGestureState();
+    showCameraPreview(false);
+    updateCameraButton();
+    stopVideoTracks(expectedSession);
+
+    expectedSession.stopPromise = (async () => {
+      try {
+        await closeCameraSession(expectedSession);
+      } finally {
+        if (activeCameraSession === expectedSession) {
+          activeCameraSession = null;
+          cameraState = status === 'idle' ? 'idle' : 'failed';
+          resetGestureState();
+          showCameraPreview(false);
+          updateCameraButton();
+        }
+      }
+    })();
+    return expectedSession.stopPromise;
+  }
+
+  async function initHandTracking(session) {
+    if (typeof window.Hands !== 'function') {
+      throw new Error('MediaPipe Hands 脚本未加载，请检查网络连接');
+    }
+    session.hands = new window.Hands({
+      locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+    });
+    session.hands.setOptions({
+      maxNumHands: 1,
+      modelComplexity: 0,
+      minDetectionConfidence: 0.55,
+      minTrackingConfidence: 0.55
+    });
+    session.hands.onResults((results) => {
+      if (isCurrentCameraSession(session) && cameraState === 'running') {
+        onHandResults(results);
+      }
+    });
+    await session.hands.initialize();
+  }
+
+  function scheduleCameraFrame(session) {
+    if (!isCurrentCameraSession(session) || cameraState !== 'running' || session.frameHandle !== null) return;
+    session.frameHandle = requestAnimationFrame(() => processCameraFrame(session));
+  }
+
+  async function processCameraFrame(session) {
+    session.frameHandle = null;
+    if (!isCurrentCameraSession(session) || cameraState !== 'running') return;
+    try {
+      const now = performance.now();
+      // Throttle MediaPipe inference to ~24 FPS so high-density WebGL particles stay silky at 60 FPS
+      if (now - lastInferenceTime >= 42 && videoElement.readyState >= 2 && videoElement.currentTime !== session.lastVideoTime) {
+        lastInferenceTime = now;
+        session.lastVideoTime = videoElement.currentTime;
+        session.framePromise = session.hands.send({ image: videoElement });
+        await session.framePromise;
+      }
+    } catch (error) {
+      if (isCurrentCameraSession(session)) {
+        void stopCamera('failed', session);
+      }
+    } finally {
+      session.framePromise = null;
+      scheduleCameraFrame(session);
+    }
+  }
+
+  async function startCamera() {
+    if (cameraState === 'starting' || cameraState === 'running' || cameraState === 'stopping') return;
+    cameraState = 'starting';
+    isCameraActive = false;
+    resetGestureState();
+    showCameraPreview(false);
+    updateCameraButton();
+
+    const session = {
+      id: ++cameraSessionId,
+      hands: null,
+      stream: null,
+      framePromise: null,
+      frameHandle: null,
+      lastVideoTime: -1,
+      startPromise: null,
+      stopPromise: null
+    };
+    activeCameraSession = session;
+
+    session.startPromise = (async () => {
+      await initHandTracking(session);
+      if (!isCurrentCameraSession(session)) return;
+      if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+        throw new Error('当前环境不支持摄像头访问（需 HTTPS 或 localhost）');
+      }
+      session.stream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: { facingMode: 'user', width: { ideal: 320 }, height: { ideal: 240 } }
+      });
+      if (!isCurrentCameraSession(session)) return;
+      videoElement.srcObject = session.stream;
+      videoElement.muted = true;
+      await videoElement.play();
+      if (!isCurrentCameraSession(session)) return;
+
+      cameraState = 'running';
+      isCameraActive = true;
+      handCanvas.width = 320;
+      handCanvas.height = 240;
+      showCameraPreview(true);
+      updateCameraButton();
+      scheduleCameraFrame(session);
+
+      if (session.stream && typeof session.stream.getTracks === 'function') {
+        session.stream.getTracks().forEach((track) => {
+          track.addEventListener('ended', () => {
+            if (isCurrentCameraSession(session)) void stopCamera('failed', session);
+          }, { once: true });
+        });
+      }
+    })();
+
+    try {
+      await session.startPromise;
+    } catch (error) {
+      showToast(error && error.message ? error.message : '无法开启摄像头，请检查权限');
+      if (isCurrentCameraSession(session)) {
+        await stopCamera('blocked', session);
+      }
+    }
+  }
+
+  // =========================================================================
+  // 10. WIRE UP ALL UI EVENTS
+  // =========================================================================
+  function bindEvents() {
+    document.getElementById('panel-toggle-btn').addEventListener('click', () => {
+      cfg.panelOpen = !cfg.panelOpen;
+      document.body.classList.toggle('panel-open', cfg.panelOpen);
+      saveConfigSilent();
+    });
+
+    document.getElementById('btn-gesture-collapse').addEventListener('click', () => {
+      cfg.gestureGuideCollapsed = !cfg.gestureGuideCollapsed;
+      syncUIFromConfig();
+      saveConfigSilent();
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || (e.target && e.target.isContentEditable)) return;
+      if (e.key === 'Escape') {
+        if (document.body.classList.contains('clean-play')) {
+          e.preventDefault();
+          setCleanPlay(false);
+        }
+        return;
+      }
+      if (e.key === 'Enter' || e.key === 'h' || e.key === 'H') {
+        e.preventDefault();
+        setCleanPlay(!document.body.classList.contains('clean-play'));
+        return;
+      }
+
+    });
+
+    let cleanPeekTimer = null;
+    const cleanExitBtn = document.getElementById('clean-play-exit');
+    function pokeCleanExitPill() {
+      if (!document.body.classList.contains('clean-play')) return;
+      cleanExitBtn.classList.add('peek');
+      clearTimeout(cleanPeekTimer);
+      cleanPeekTimer = setTimeout(() => cleanExitBtn.classList.remove('peek'), 2200);
+    }
+    function setCleanPlay(enabled) {
+      document.body.classList.toggle('clean-play', !!enabled);
+      if (enabled) {
+        cfg.isPlaying = false;
+        syncUIFromConfig();
+        saveConfigSilent();
+        pokeCleanExitPill();
+      } else {
+        clearTimeout(cleanPeekTimer);
+        cleanExitBtn.classList.remove('peek');
+      }
+    }
+    document.getElementById('btn-clean-play').addEventListener('click', () => setCleanPlay(true));
+    cleanExitBtn.addEventListener('click', () => setCleanPlay(false));
+    window.addEventListener('pointermove', () => {
+      if (document.body.classList.contains('clean-play')) pokeCleanExitPill();
+    });
+    canvas.addEventListener('dblclick', () => {
+      if (document.body.classList.contains('clean-play')) setCleanPlay(false);
+    });
+
+    const chkFingerCursors = document.getElementById('chk-finger-cursors');
+    if (chkFingerCursors) {
+      chkFingerCursors.addEventListener('change', (e) => {
+        cfg.showFingerCursors = e.target.checked;
+        saveConfigSilent();
+      });
+    }
+
+    toggleCamBtn.addEventListener('click', async () => {
+      if (cameraState === 'starting' || cameraState === 'stopping') return;
+      if (cameraState === 'running') await stopCamera();
+      else await startCamera();
+    });
+
+    window.addEventListener('pagehide', () => {
+      void stopCamera();
+    });
+
+    document.querySelectorAll('.tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        cfg.activeTab = btn.dataset.tab;
+        syncUIFromConfig();
+        saveConfigSilent();
+      });
+    });
+
+    // Draggable animation scrubber in playback dock
+    const beginScrub = () => { isScrubbing = true; };
+    const endScrub = () => { isScrubbing = false; };
+    phaseScrubberEl.addEventListener('pointerdown', beginScrub);
+    phaseScrubberEl.addEventListener('pointerup', endScrub);
+    phaseScrubberEl.addEventListener('pointercancel', endScrub);
+    phaseScrubberEl.addEventListener('change', endScrub);
+    phaseScrubberEl.addEventListener('input', () => {
+      isScrubbing = true;
+      const ratio = parseFloat(phaseScrubberEl.value) / 1000;
+      applyScrubberRatio(ratio);
+    });
+
+    const fileInput = document.getElementById('file-input');
+    document.getElementById('upload-zone').addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', (e) => {
+      handleUploadedFiles(e.target.files);
+      fileInput.value = '';
+    });
+
+    const dropOverlay = document.getElementById('drop-overlay');
+    let dragCounter = 0;
+    window.addEventListener('dragenter', (e) => {
+      e.preventDefault();
+      dragCounter++;
+      dropOverlay.classList.add('active');
+    });
+    window.addEventListener('dragover', (e) => {
+      e.preventDefault();
+    });
+    window.addEventListener('dragleave', (e) => {
+      e.preventDefault();
+      dragCounter = Math.max(0, dragCounter - 1);
+      if (dragCounter === 0) dropOverlay.classList.remove('active');
+    });
+    window.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dragCounter = 0;
+      dropOverlay.classList.remove('active');
+      if (e.dataTransfer && e.dataTransfer.files.length > 0) {
+        handleUploadedFiles(e.dataTransfer.files);
+      }
+    });
+
+    document.getElementById('btn-clear-queue').addEventListener('click', () => {
+      clearImageQueueData();
+      rebuildParticleGeometry();
+      renderThumbnails();
+      showToast('已清空素材队列，可拖放新 PNG');
+    });
+
+    document.getElementById('chk-remove-dark').addEventListener('change', (e) => {
+      cfg.removeDarkBg = e.target.checked;
+      resampleAllImages();
+      saveConfigSilent();
+    });
+
+    document.querySelectorAll('#mode-chips .chip-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        cfg.mode = btn.dataset.mode;
+        phaseClock = 0;
+        syncUIFromConfig();
+        syncUniforms();
+        saveConfigSilent();
+      });
+    });
+
+    COLOR_KEYS.forEach((k) => {
+      const inp = document.getElementById('clr-' + k);
+      inp.addEventListener('input', () => {
+        cfg[k] = inp.value;
+        document.getElementById('hex-' + k).textContent = inp.value;
+        syncUniforms();
+        saveConfigSilent();
+      });
+    });
+    document.querySelectorAll('[data-reset-color]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const k = btn.dataset.resetColor;
+        cfg[k] = DEFAULTS[k];
+        syncUIFromConfig();
+        syncUniforms();
+        saveConfigSilent();
+      });
+    });
+
+    document.getElementById('btn-play').addEventListener('click', () => {
+      cfg.isPlaying = !cfg.isPlaying;
+      syncUIFromConfig();
+      saveConfigSilent();
+    });
+
+    document.getElementById('btn-replay').addEventListener('click', () => {
+      replayAnimation();
+      showToast('已重播当前动画');
+    });
+
+    document.getElementById('btn-loop').addEventListener('click', () => {
+      cfg.loop = !cfg.loop;
+      if (cfg.loop) queueFinished = false;
+      syncUIFromConfig();
+      saveConfigSilent();
+    });
+
+    document.getElementById('btn-reset-cam').addEventListener('click', () => {
+      resetCamera(true);
+      showToast('视角已复位');
+    });
+
+    document.getElementById('btn-save-local').addEventListener('click', () => {
+      saveConfigSilent();
+      showToast('参数配置已保存到本地浏览器');
+    });
+
+    document.getElementById('btn-export-json').addEventListener('click', () => {
+      const blob = new Blob([JSON.stringify(cfg, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'png_particle_preset.json';
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('已导出 JSON 配置文件');
+    });
+
+    const jsonInput = document.getElementById('json-input');
+    document.getElementById('btn-import-json').addEventListener('click', () => jsonInput.click());
+    jsonInput.addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(reader.result);
+          cfg = sanitizeConfig(parsed);
+          camState.goalTheta = cfg.camera.theta;
+          camState.goalPhi = cfg.camera.phi;
+          camState.goalRadius = cfg.camera.radius;
+          camState.goalTargetX = cfg.camera.targetX;
+          camState.goalTargetY = cfg.camera.targetY;
+          syncUIFromConfig();
+          resampleAllImages();
+          rebuildDustGeometry();
+          syncUniforms();
+          saveConfigSilent();
+          showToast('已导入 JSON 配置');
+        } catch (err) {
+          showToast('JSON 格式无效，请检查文件');
+        }
+      };
+      reader.readAsText(file);
+      jsonInput.value = '';
+    });
+
+    document.getElementById('btn-reset-all').addEventListener('click', () => {
+      clearPersistedConfig();
+      cfg = cloneDeep(DEFAULTS);
+      phaseClock = 0;
+      resetCamera(false);
+      syncUIFromConfig();
+      resampleAllImages();
+      rebuildDustGeometry();
+      syncUniforms();
+      showToast('已恢复全部出厂默认参数');
+    });
+
+    window.addEventListener('beforeunload', () => {
+      if (localStorage.getItem(STORAGE_KEY) !== null) {
+        saveConfigSilent();
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+      const pr = Math.min(window.devicePixelRatio || 1, 2);
+      renderer.setPixelRatio(pr);
+      if (mainMaterial) mainMaterial.uniforms.uPixelRatio.value = pr;
+      if (dustMaterial) dustMaterial.uniforms.uPixelRatio.value = pr;
+      fingerCursorMat.uniforms.uPixelRatio.value = pr;
+    });
+  }
+
+  // =========================================================================
+  // 11. MAIN RENDER LOOP
+  // =========================================================================
+  let lastTime = performance.now();
+  let fpsAccum = 0;
+  let fpsFrames = 0;
+  const fpsEl = document.getElementById('hud-fps');
+
+  function animate(now) {
+    requestAnimationFrame(animate);
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+
+    fpsAccum += dt;
+    fpsFrames++;
+    if (fpsAccum >= 0.5) {
+      fpsEl.textContent = Math.round(fpsFrames / fpsAccum);
+      fpsAccum = 0;
+      fpsFrames = 0;
+    }
+
+    updateCamera(dt);
+
+    if (cfg.isPlaying && !isScrubbing) {
+      simTime += dt;
+    }
+
+    // Smoothly damp gesture disperse latch & planar hand flow (particles stay dispersed until fist restores)
+    if (!isCameraActive) {
+      gestureParticleActive = false;
+      targetGestureDisperseBoost = 0;
+      targetHandFlowOffset.set(0, 0);
+    }
+    gestureDisperseBoost += (targetGestureDisperseBoost - gestureDisperseBoost) * (1 - Math.exp(-dt * 2.2));
+    if (gestureDisperseBoost < 0.002 && targetGestureDisperseBoost === 0) gestureDisperseBoost = 0;
+
+    // Gentle elastic settle on handFlowOffset while keeping the 3D silk wave continuously flowing
+    targetHandFlowOffset.multiplyScalar(Math.exp(-dt * 1.4));
+    handFlowOffset.lerp(targetHandFlowOffset, 1 - Math.exp(-dt * 4.5));
+
+    if (gestureParticleActive) {
+      // Calm, silky base flow even when timeline is paused + gentle boost from 5-finger movement
+      const baseFlow = cfg.isPlaying ? 0.08 : (0.34 * Math.max(0.3, cfg.flowSpeed));
+      waveFlowVec.z += dt * (baseFlow + waveFlowBoostVel);
+    }
+    waveFlowBoostVel *= Math.exp(-dt * 2.2);
+
+    updateTimeline(dt);
+    updateFiveFingerPhysics(dt);
+
+    const liveSec = now * 0.001;
+    if (mainMaterial) {
+      mainMaterial.uniforms.uTime.value = simTime;
+      mainMaterial.uniforms.uLiveTime.value = liveSec;
+      mainMaterial.uniforms.uHandFlow.value.copy(handFlowOffset);
+      mainMaterial.uniforms.uWaveFlow.value.copy(waveFlowVec);
+    }
+    dustTime += dt * cfg.dustSpeed;
+    if (dustMaterial) {
+      dustMaterial.uniforms.uTime.value = dustTime;
+      _dustBaseCol.set(cfg.dustColor);
+      dustMaterial.uniforms.uColor.value.lerp(_dustBaseCol, 1 - Math.exp(-dt * 6.0));
+    }
+    fingerCursorMat.uniforms.uTime.value = liveSec;
+
+    renderer.render(scene, camera);
+  }
+
+  // Bootstrap
+  buildAllControls();
+  rebuildParticleGeometry();
+  rebuildDustGeometry();
+  renderThumbnails();
+  syncUIFromConfig();
+  syncUniforms();
+  bindEvents();
+  requestAnimationFrame(animate);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,22 @@
+Create a single-file HTML application (Three.js + GLTFLoader/DRACOLoader + MediaPipe Hands) for a "PNG Pattern & GLB Model 3D Particle Interaction Studio" with the following requirements:
+
+1. Batch Import & Asset Queue:
+   - Support clicking or full-screen drag-and-drop batch import of PNG/JPG/WebP images and GLB/GLTF 3D models.
+   - Generate a thumbnail queue supporting click-to-switch, individual removal, and clearing the queue.
+
+2. Smart Surface & Pixel Sampling:
+   - Images: Sample pixels with optional automatic black-background removal.
+   - GLB Models: Uniformly sample points across triangle faces by surface area, reading textures or vertex colors, and spatially sort points for smooth morphing transitions.
+
+3. Particles & Ambient Animation:
+   - Main Particles: Custom GLSL shaders with luminance-weighted particle sizing, randomized twinkling highlights, and 3D curl-based dispersion and reformation.
+   - Background Stardust: Gently floating, shimmering ambient dust with adjustable count, opacity, particle size, speed, and color.
+
+4. Webcam Hand-Gesture Controls (MediaPipe Hands):
+   - Open Five Fingers & Wave: Disperse particles into flowing streams following all five fingertips (with optional 5-fingertip halo cursors).
+   - Two Fingers Together & Move: Rotate and subtly tilt the 3D view.
+   - Index Finger Pointing Left/Right: Switch to the previous/next asset (or trigger a wave surge when only one asset is loaded).
+   - Closed Fist: Reform the pattern; hold a closed fist for 0.8 seconds to reset the camera view.
+
+5. Playback & Presentation Controls:
+   - Bottom timeline scrubber bar along with Pause/Resume, Replay, Loop On/Off, Reset Camera, and Clean-Play Mode.
