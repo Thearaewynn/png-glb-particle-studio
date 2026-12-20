@@ -1177,7 +1177,7 @@
     <button class="dock-btn" id="btn-replay" type="button" title="从第 1 张重新播放">重播</button>
     <button class="dock-btn" id="btn-loop" type="button">循环:关</button>
     <button class="dock-btn" id="btn-reset-cam" type="button">视角复位</button>
-    <button class="dock-btn" id="btn-clean-play" type="button" title="隐藏全部界面静止待播（快捷键：Enter / H，按 Esc 退出）">清屏播放</button>
+    <button class="dock-btn" id="btn-clean-play" type="button" title="隐藏全部界面并播放动画（快捷键：Enter / H，空格暂停/继续，Esc 退出）">清屏播放</button>
   </div>
 </div>
 <button id="clean-play-exit" type="button">退出清屏 (Enter / Esc)</button>
@@ -3775,6 +3775,17 @@
         setCleanPlay(!document.body.classList.contains('clean-play'));
         return;
       }
+      if (e.code === 'Space' || e.key === ' ') {
+        e.preventDefault();
+        if (queueFinished) {
+          replayAnimation();
+        } else {
+          cfg.isPlaying = !cfg.isPlaying;
+          syncUIFromConfig();
+          saveConfigSilent();
+        }
+        return;
+      }
 
     });
 
@@ -3789,9 +3800,13 @@
     function setCleanPlay(enabled) {
       document.body.classList.toggle('clean-play', !!enabled);
       if (enabled) {
-        cfg.isPlaying = false;
-        syncUIFromConfig();
-        saveConfigSilent();
+        if (queueFinished) {
+          replayAnimation();
+        } else {
+          cfg.isPlaying = true;
+          syncUIFromConfig();
+          saveConfigSilent();
+        }
         pokeCleanExitPill();
       } else {
         clearTimeout(cleanPeekTimer);
